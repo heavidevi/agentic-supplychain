@@ -1,0 +1,13 @@
+# Replace @devN with real GitHub usernames
+/mcp_servers/        @dev1
+/data/               @dev1
+/services/buyer/     @dev2
+/services/supplier/  @dev3
+/services/logistics/ @dev3
+/services/gateway/   @dev4
+/shared/             @dev4
+/run_all.py          @dev4
+/scripts/            @dev4
+/requirements.txt    @dev4
+/frontend/           @dev5
+/docs/DEMO_SCRIPT.md @dev5

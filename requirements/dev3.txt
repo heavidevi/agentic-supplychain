@@ -1,0 +1,2 @@
+# Dev3 extra packages (only edit your own file)
+# crewai  # uncomment if wrapping supplier with CrewAI

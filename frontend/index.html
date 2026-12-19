@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic Supply Chain — A2A + MCP</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--line:#283148;--tx:#e6ebf5;--mu:#8b96b0;--buy:#4da3ff;--sup:#ffb84d;--log:#5fd38d;--mcp:#a78bfa;--bad:#ff6b6b}
+@media (prefers-color-scheme: light){:root{--bg:#f3f5fa;--card:#fff;--line:#d8deec;--tx:#18202f;--mu:#5d6985}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:18px;margin:0;flex:1}
+button{background:var(--buy);color:#fff;border:0;border-radius:8px;padding:9px 18px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.dots span{font-size:12px;margin-left:10px;color:var(--mu)}.dots i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:4px}.dots i.ok{background:var(--log)}
+main{padding:16px 20px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:0 0 10px}
+.cols{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:16px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+svg text{fill:var(--tx);font-size:12px}
+.edge{stroke:var(--line);stroke-width:2}.edge.on{stroke:var(--buy);stroke-width:4}
+.node circle{fill:var(--card);stroke-width:3;transition:.2s}.node.on circle{filter:drop-shadow(0 0 8px currentColor);stroke-width:5}
+.zone{fill:none;stroke:var(--mu);stroke-dasharray:5 4;opacity:.6}
+#log{height:330px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.msg{border-left:4px solid var(--mu);padding:6px 10px;background:rgba(127,127,127,.08);border-radius:6px;font-size:13px}
+.msg b{font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.msg.mcp{font-size:12px;color:var(--mu);border-color:var(--mcp)}
+.msg.info{border-color:var(--mu)}.msg.error{border-color:var(--bad)}.msg.result{border-color:var(--log);background:rgba(95,211,141,.12)}
+.chip{display:inline-block;background:var(--line);border-radius:999px;padding:1px 8px;font-size:12px;margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.lock{margin-top:10px;padding:10px;border:1px dashed var(--mu);border-radius:8px;font-size:12px;color:var(--mu)}
+.steps li{margin:6px 0;color:var(--mu);list-style:none}.steps li.done{color:var(--log)}.steps li:before{content:"○ "}.steps li.done:before{content:"● "}
+.big{font-size:28px;font-weight:700}.sav{color:var(--log)}
+</style></head><body>
+<header><h1>🧵 Agentic Supply Chain — A2A + MCP (Interloop · Nishat · TCS)</h1>
+<div class="dots" id="dots"></div><button id="run">▶ Run Scenario</button></header>
+<main>
+<div class="card"><h2>Agent network (live)</h2>
+<svg id="net" viewBox="0 0 900 250" width="100%">
+ <rect class="zone" x="10" y="20" width="370" height="150" rx="14"/><text x="22" y="40" style="fill:var(--mu)">Interloop trust boundary</text>
+ <rect class="zone" x="520" y="20" width="370" height="150" rx="14"/><text x="532" y="40" style="fill:var(--mu)">Nishat trust boundary</text>
+ <g id="edges"></g><g id="nodes"></g>
+</svg></div>
+<div class="cols">
+ <div class="card"><h2>🔒 Interloop private data (judge view)</h2><div id="priv">loading…</div>
+  <div class="lock">🔐 Nishat cost floor lives only inside Nishat's MCP. <br><b id="audit">Privacy audit: run scenario</b></div></div>
+ <div class="card"><h2>A2A negotiation log</h2>
+  <svg id="chart" viewBox="0 0 400 120" width="100%" style="margin-bottom:8px"></svg>
+  <div id="log"></div></div>
+ <div class="card"><h2>Contract & delivery</h2>
+  <ul class="steps" id="steps"><li data-s="shortage">Shortage detected (MCP)</li><li data-s="discovery">Supplier discovered (Agent Card)</li><li data-s="negotiation">Price negotiated (A2A)</li><li data-s="po">PO confirmed</li><li data-s="booked">Logistics booked (TCS)</li></ul>
+  <div id="contract" style="margin-top:10px;color:var(--mu)">Waiting for a deal…</div></div>
+</div></main>
+<script>
+const NODES={interloop_mcp:{x:70,y:110,c:'--mcp',l:'Interloop MCP'},buyer:{x:250,y:110,c:'--buy',l:'Buyer Agent'},
+ supplier:{x:650,y:110,c:'--sup',l:'Supplier Agent'},nishat_mcp:{x:830,y:110,c:'--mcp',l:'Nishat MCP'},logistics:{x:450,y:210,c:'--log',l:'TCS Logistics'}};
+const EDGES=[['interloop_mcp','buyer'],['buyer','supplier'],['supplier','nishat_mcp'],['buyer','logistics']];
+const col=n=>getComputedStyle(document.documentElement).getPropertyValue(NODES[n]?NODES[n].c:'--mu');
+const ek=(a,b)=>[a,b].sort().join('|');
+let since=0,run=-1,bids=[],asks=[];
+const $=id=>document.getElementById(id);
+$('edges').innerHTML=EDGES.map(([a,b])=>`<line class="edge" id="e-${ek(a,b)}" x1="${NODES[a].x}" y1="${NODES[a].y}" x2="${NODES[b].x}" y2="${NODES[b].y}"/>`).join('');
+$('nodes').innerHTML=Object.entries(NODES).map(([k,n])=>`<g class="node" id="n-${k}" style="color:var(${n.c})"><circle cx="${n.x}" cy="${n.y}" r="30" stroke="var(${n.c})"/><text x="${n.x}" y="${n.y+50}" text-anchor="middle">${n.l}</text></g>`).join('');
+function pulse(a,b){[$('n-'+a),$('n-'+b),$('e-'+ek(a,b))].forEach(el=>{if(!el)return;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),900)})}
+function drawChart(){const W=400,H=120,all=[...bids,...asks].map(p=>p[1]);if(!all.length){$('chart').innerHTML='';return}
+ const lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,mr=Math.max(...[...bids,...asks].map(p=>p[0]),1);
+ const X=r=>30+r/mr*(W-50),Y=v=>10+(hi-v)/(hi-lo)*(H-30);
+ const line=(pts,c)=>`<polyline fill="none" stroke="var(${c})" stroke-width="2.5" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="var(${c})"/>`).join('');
+ $('chart').innerHTML=`<text x="2" y="14" style="font-size:10px;fill:var(--mu)">$${hi.toFixed(1)}</text><text x="2" y="${H-18}" style="font-size:10px;fill:var(--mu)">$${lo.toFixed(1)}</text>`+line(asks,'--sup')+line(bids,'--buy')+`<text x="30" y="${H-3}" style="font-size:10px;fill:var(--sup)">● supplier ask</text><text x="130" y="${H-3}" style="font-size:10px;fill:var(--buy)">● buyer bid</text>`}
+function step(s){const li=document.querySelector(`[data-s=${s}]`);if(li)li.classList.add('done')}
+function render(e){const d=e.data||{},t=d.type;pulse(e.source,e.target);
+ if(e.kind==='a2a'){if(t==='offer')bids.push([d.round,d.price]);if(t==='quote')asks.push([0,d.price]);if(t==='counter'||t==='accept')asks.push([d.round,d.price]);drawChart();
+  if(t==='discovery')step('discovery');if(t==='offer')step('negotiation');if(t==='confirmed')step('po');if(t==='booked')step('booked')}
+ if(d.step==='shortage')step('shortage');
+ const div=document.createElement('div');div.className='msg '+e.kind;div.style.borderColor=`var(${(NODES[e.source]||{}).c||'--mu'})`;
+ const price=d.price?`<span class="chip">$${d.price}/kg</span>`:'';
+ div.innerHTML=e.kind==='mcp'?`🔌 ${e.source} → ${e.target}: ${e.text}`:`<b>${e.source}${e.target?' → '+e.target:''}${t?' · '+t:''}</b>${price}<br>${e.text}`;
+ $('log').appendChild(div);$('log').scrollTop=1e9;
+ if(e.kind==='result'&&d.status==='success')contract(d)}
+function contract(d){$('contract').innerHTML=`<div class="big">$${d.agreed_price}/kg</div><div>list was $${d.list_price} · ${d.qty_kg} kg · total $${d.total_usd.toLocaleString()}</div>
+ <div class="big sav">Saved $${d.savings_vs_list_usd.toLocaleString()}</div><div style="margin-top:8px">PO <b>${d.po_id}</b><br>TCS <b>${d.tracking_id}</b> · ETA ${d.eta_days} days<br><small>${d.legs.map(l=>l.leg).join('<br>')}</small><br><small>${d.note}</small></div>`;loadAudit()}
+async function loadPrivate(){const p=await (await fetch('/api/private')).json();if(p.error){$('priv').textContent='MCP offline';return}
+ $('priv').innerHTML=`<table><tr><td>Order</td><td>${p.order.qty_pairs.toLocaleString()} pairs → ${p.order.destination}</td></tr><tr><td>Yarn per pair</td><td>${p.order.yarn_per_pair_kg} kg</td></tr><tr><td>Yarn stock</td><td>${p.inventory.combed_cotton_yarn_kg.toLocaleString()} kg</td></tr><tr><td>🔒 Max budget</td><td><b>$${p.budget.max_price_usd_per_kg}/kg</b></td></tr></table>`}
+async function loadAudit(){const a=await (await fetch('/api/audit')).json();if(a.checked)$('audit').textContent=a.leaked?'❌ Privacy audit: SECRET LEAKED':`✅ Privacy audit: ${a.events_scanned} events scanned, no secret leaked`}
+async function status(){const s=await (await fetch('/api/status')).json();$('dots').innerHTML=Object.entries(s).map(([k,v])=>`<span><i class="${v?'ok':''}"></i>${k}</span>`).join('')}
+function resetUI(){$('log').innerHTML='';bids=[];asks=[];drawChart();document.querySelectorAll('.steps li').forEach(l=>l.classList.remove('done'));$('contract').textContent='Waiting for a deal…';$('audit').textContent='Privacy audit: run scenario'}
+async function poll(){try{const r=await (await fetch('/api/events?since='+since)).json();
+ if(r.run!==run){run=r.run;since=0;resetUI();return}
+ r.events.forEach(e=>{since=e.id;render(e)});$('run').disabled=r.running}catch(e){}}
+$('run').onclick=async()=>{await fetch('/api/run',{method:'POST'});since=0;resetUI();loadPrivate()};
+loadPrivate();status();setInterval(poll,400);setInterval(status,4000);
+</script></body></html>
