@@ -1,10 +1,13 @@
 """Buyer agent = Interloop procurement (port 8001). Owner: Dev2.
-Orchestrates the whole story. Pure async functions so you can port each step into a LangGraph node.
+Orchestrates the whole story as a LangGraph: check -> discover -> negotiate -> confirm -> book.
+Without LangGraph installed (or BUYER_ENGINE=plain) the same nodes run in sequence.
 Flow: MCP(check shortage + secret budget) -> discover supplier (Agent Card) -> RFQ -> offer/counter loop
       -> confirm PO -> book logistics -> emit result.
 """
 import asyncio
 import math
+import os
+from typing import TypedDict
 
 from fastapi import FastAPI
 
@@ -13,6 +16,13 @@ from shared.config import MAX_ROUNDS, STEP_DELAY, url
 from shared.events import emit
 from shared.llm import say
 from shared.mcp import call_tool
+
+from .strategy import Strategy, negotiate
+
+try:  # optional: plain sequential runner is used if LangGraph is not installed
+    from langgraph.graph import END, StateGraph
+except ImportError:  # pragma: no cover
+    END = StateGraph = None
 
 app = FastAPI(title="buyer-agent")
 ME = "buyer"
@@ -32,8 +42,35 @@ async def a2a(target, base, data, text):
     return reply
 
 
-async def run_order() -> dict:
-    # 1. Private data via MCP (never leaves Interloop)
+class BuyerFailure(Exception):
+    """Raised by any node to stop the flow; run_order() turns it into ONE clean error event.
+    Never put the budget in text/extra."""
+
+    def __init__(self, stage: str, text: str, reason: str, **extra):
+        super().__init__(text)
+        self.stage, self.text, self.reason, self.extra = stage, text, reason, extra
+
+
+async def fail(stage: str, text: str, reason: str, **extra) -> dict:
+    res = {"status": "failed", "stage": stage, "reason": reason, **extra}
+    await emit("error", ME, "", text, res)
+    return res
+
+
+class S(TypedDict, total=False):
+    """Graph state. Lives only inside the buyer process (budget never leaves it)."""
+    order: dict
+    budget: float
+    qty: int
+    sid: str
+    list_price: float
+    agreed: float
+    po: dict
+    result: dict  # final result; set by check (nothing to buy) or book (success)
+
+
+async def check_node(s: S) -> S:
+    """1. Private data via MCP (never leaves Interloop)."""
     order = await call_tool("interloop_mcp", "get_order", caller=ME)
     inv = await call_tool("interloop_mcp", "get_inventory", caller=ME)
     budget = (await call_tool("interloop_mcp", "get_budget", caller=ME))["max_price_usd_per_kg"]
@@ -47,64 +84,126 @@ async def run_order() -> dict:
     if short <= 0:
         res = {"status": "no_purchase_needed"}
         await emit("result", ME, "", "No purchase needed.", res)
-        return res
-    qty = math.ceil(short * 1.05)  # 5% safety buffer
+        return {"result": res}
+    return {"order": order, "budget": budget, "qty": math.ceil(short * 1.05)}  # 5% safety buffer
 
-    # 2. Discovery via A2A Agent Card
-    sup_url, log_url = url("supplier"), url("logistics")
-    sc = await fetch_card(sup_url)
-    await emit("a2a", ME, "supplier", f"Discovered agent via Agent Card: '{sc['name']}' skills={[s['id'] for s in sc['skills']]}",
+
+async def discover_node(s: S) -> S:
+    """2. Discovery via A2A Agent Card."""
+    try:
+        sc = await fetch_card(url("supplier"))
+    except Exception as e:  # noqa
+        raise BuyerFailure("discovery", f"Supplier agent not reachable for discovery: {type(e).__name__}",
+                           str(e) or type(e).__name__)
+    await emit("a2a", ME, "supplier", f"Discovered agent via Agent Card: '{sc['name']}' skills={[x['id'] for x in sc['skills']]}",
                {"type": "discovery", "step": "discovery"})
     await pause()
+    return {}
 
-    # 3. RFQ + negotiation
+
+async def negotiate_node(s: S) -> S:
+    """3. RFQ, then urgency-based offer/counter loop (rules live in strategy.py)."""
+    qty, sup_url = s["qty"], url("supplier")
     q = await a2a("supplier", sup_url, {"type": "rfq", "qty_kg": qty, "product": "combed_cotton_yarn"},
                   f"RFQ: need {qty} kg combed cotton yarn. Please quote.")
-    if q["type"] != "quote":
-        res = {"status": "failed", "reason": q.get("reason")}
-        await emit("error", ME, "", f"Supplier rejected RFQ: {q.get('reason')}", res)
-        return res
-    sid, list_price, ask = q["session"], q["price"], q["price"]
-    bid = round(budget * 0.76, 2)
-    agreed = None
-    for rnd in range(1, MAX_ROUNDS + 1):
+    if q.get("type") != "quote":
+        raise BuyerFailure("rfq", f"Supplier rejected RFQ: {q.get('reason', 'no reason given')}", q.get("reason") or "rfq rejected")
+    sid = q["session"]
+
+    deadline = s["order"].get("deadline_days")
+    strat = Strategy.for_order(s["budget"], deadline, MAX_ROUNDS)
+    await emit("info", ME, "", f"Deadline {deadline if deadline is not None else 'unknown'} days -> urgency {strat.urgency:.0%}. "
+                               f"{'Conceding faster to secure supply.' if strat.urgency >= 0.5 else 'Negotiating patiently.'}",
+               {"deadline_days": deadline, "urgency": round(strat.urgency, 2)})
+
+    async def send_offer(bid: float, rnd: int) -> dict:
         msg = await say(f"Offer ${bid}/kg for {qty} kg yarn, mention long-term relationship.",
                         f"Our offer is ${bid}/kg for {qty} kg. We are a repeat export customer.")
-        reply = await a2a("supplier", sup_url,
-                          {"type": "offer", "session": sid, "price": bid, "round": rnd, "message": msg}, msg)
-        if reply["type"] == "accept":
-            agreed = bid
-            break
-        ask = reply["price"]
-        if ask <= budget and (ask <= bid * 1.04 or rnd == MAX_ROUNDS):
-            agreed = ask
-            break
-        bid = round(min(budget, bid + (ask - bid) * 0.5), 2)
-    if agreed is None:
-        res = {"status": "failed", "reason": "no agreement within budget"}
-        await emit("error", ME, "", "No deal within budget. Walking away.", res)
-        return res
+        return await a2a("supplier", sup_url, {"type": "offer", "session": sid, "price": bid, "round": rnd, "message": msg}, msg)
 
-    # 4. Confirm PO
-    po = await a2a("supplier", sup_url, {"type": "confirm", "session": sid, "price": agreed},
+    out = await negotiate(strat, q["price"], send_offer)
+    if out.rejected is not None:
+        why = out.rejected.get("reason")
+        raise BuyerFailure("negotiation", f"Supplier ended negotiation in round {out.rounds}: {why or out.rejected.get('type')}",
+                           why or "unexpected reply", rounds=out.rounds)
+    if out.agreed is None:
+        raise BuyerFailure("negotiation", f"No deal within budget after {out.rounds} rounds "
+                                          f"(supplier's last ask ${out.last_ask}/kg). Walking away.",
+                           "no agreement within budget", rounds=out.rounds)
+    return {"sid": sid, "list_price": q["price"], "agreed": out.agreed}
+
+
+async def confirm_node(s: S) -> S:
+    """4. Confirm PO."""
+    agreed = s["agreed"]
+    po = await a2a("supplier", url("supplier"), {"type": "confirm", "session": s["sid"], "price": agreed},
                    f"Deal at ${agreed}/kg. Confirming purchase order.")
-    if po["type"] != "confirmed":
-        res = {"status": "failed", "reason": po.get("reason")}
-        await emit("error", ME, "", f"PO failed: {po.get('reason')}", res)
-        return res
+    if po.get("type") != "confirmed":
+        raise BuyerFailure("confirm", f"PO failed: {po.get('reason', 'no reason given')}",
+                           po.get("reason") or "po not confirmed", agreed_price=agreed)
+    return {"po": po}
 
-    # 5. Logistics
-    ship = await a2a("logistics", log_url,
-                     {"type": "book", "qty_kg": qty, "origin": "Nishat Mills, Lahore", "destination": "Interloop, Faisalabad"},
-                     f"Booking container + Karachi port slot for {qty} kg.")
 
+async def book_node(s: S) -> S:
+    """5. Logistics + final result."""
+    qty, agreed, po, list_price = s["qty"], s["agreed"], s["po"], s["list_price"]
+    try:
+        ship = await a2a("logistics", url("logistics"),
+                         {"type": "book", "qty_kg": qty, "origin": "Nishat Mills, Lahore", "destination": "Interloop, Faisalabad"},
+                         f"Booking container + Karachi port slot for {qty} kg.")
+    except Exception as e:  # noqa
+        ship = {"type": "reject", "reason": f"logistics unreachable ({type(e).__name__})"}
+    if ship.get("type") != "booked":
+        raise BuyerFailure("logistics", f"PO {po['po_id']} confirmed but logistics booking failed: "
+                                        f"{ship.get('reason', 'no reason given')}. Shipment needs manual booking.",
+                           ship.get("reason") or "booking failed", po_id=po["po_id"], qty_kg=qty, agreed_price=agreed)
     res = {
         "status": "success", "po_id": po["po_id"], "qty_kg": qty, "agreed_price": agreed, "list_price": list_price,
         "total_usd": round(agreed * qty, 2), "savings_vs_list_usd": round((list_price - agreed) * qty, 2),
         "tracking_id": ship["tracking_id"], "eta_days": ship["eta_days"], "legs": ship["legs"], "note": ship["note"],
     }
     await emit("result", ME, "", f"Contract signed: {qty} kg @ ${agreed}/kg. Savings vs list: ${res['savings_vs_list_usd']:,.0f}.", res)
-    return res
+    return {"result": res}
+
+
+NODES = [("check", check_node), ("discover", discover_node), ("negotiate", negotiate_node),
+         ("confirm", confirm_node), ("book", book_node)]
+
+
+def build_graph():
+    """check -> discover -> negotiate -> confirm -> book. Failures raise BuyerFailure; `result` ends early."""
+    g = StateGraph(S)
+    for name, fn in NODES:
+        g.add_node(name, fn)
+    g.set_entry_point(NODES[0][0])
+    for (name, _), (nxt, _) in zip(NODES, NODES[1:]):
+        g.add_conditional_edges(name, lambda st, nxt=nxt: END if st.get("result") else nxt, [nxt, END])
+    g.add_edge(NODES[-1][0], END)
+    return g.compile()
+
+
+GRAPH = build_graph() if StateGraph and os.getenv("BUYER_ENGINE", "langgraph") != "plain" else None
+
+
+async def _run_plain() -> dict:
+    """Same nodes, run in order without LangGraph (fallback if it is not installed)."""
+    st: S = {}
+    for _, fn in NODES:
+        st.update(await fn(st))
+        if st.get("result"):
+            break
+    return st["result"]
+
+
+async def run_order() -> dict:
+    try:
+        if GRAPH is not None:
+            return (await GRAPH.ainvoke({}))["result"]
+        return await _run_plain()
+    except BuyerFailure as f:
+        return await fail(f.stage, f.text, f.reason, **f.extra)
+    except Exception as e:  # noqa  (agent down, timeout, bad reply...)
+        return await fail("exception", f"Buyer flow aborted: {type(e).__name__}: {e}", f"{type(e).__name__}: {e}")
 
 
 async def handle(d: dict) -> dict:
