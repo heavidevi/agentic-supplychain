@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .env
 .venv/
+data/
 data/*.sqlite
 node_modules/
 .DS_Store
