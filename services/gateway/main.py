@@ -15,8 +15,9 @@ import threading
 import time
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from shared.a2a import send
 from shared.config import DATA_DIR, PORTS, ROOT, url
@@ -101,10 +102,15 @@ async def get_events(since: int = 0):
     return {"run": STATE["run"], "running": STATE["running"], "events": events}
 
 
-async def _scenario():
+class RunRequest(BaseModel):
+    budget: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+
+async def _scenario(budget: float | None = None):
     STATE["running"] = True
     try:
-        await send(url("buyer"), {"type": "start_order"}, timeout=300)
+        payload = {"type": "start_order"} if budget is None else {"type": "start_order", "budget": budget}
+        await send(url("buyer"), payload, timeout=300)
     except Exception as e:  # noqa
         _append_event({"kind": "error", "source": "gateway",
                        "target": "", "text": f"Scenario crashed: {e}", "data": {}})
@@ -113,9 +119,10 @@ async def _scenario():
 
 
 @app.post("/api/run")
-async def run():
+async def run(body: RunRequest | None = Body(default=None)):
     if STATE["running"]:
         return {"ok": False, "reason": "already running"}
+    budget = body.budget if body is not None else None
     with EVENTS_LOCK:
         EVENTS.clear()
         _save_events_locked()
@@ -125,7 +132,7 @@ async def run():
             await call_tool(srv, "reset", quiet=True)
         except Exception:
             pass
-    asyncio.create_task(_scenario())
+    asyncio.create_task(_scenario(budget))
     return {"ok": True, "run": STATE["run"]}
 
 
