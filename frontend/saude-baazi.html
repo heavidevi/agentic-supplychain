@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saude Baazi — Agent Marketplace</title>
+<style>
+:root{--bg:#0e1220;--panel:#171c30;--panel2:#1d2340;--line:#2a3150;--tx:#eef1fb;--mu:#8e98b8;--pur:#7c3aed;--pur2:#a855f7;--blue:#3b82f6;--grn:#22c55e;--org:#f59e0b;--red:#ef4444}
+@media (prefers-color-scheme: light){:root{--bg:#f1f3fa;--panel:#ffffff;--panel2:#f6f7fd;--line:#dfe3f1;--tx:#171c30;--mu:#5f6a8a}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);display:flex;min-height:100vh}
+aside{width:230px;flex:none;background:linear-gradient(180deg,#6d28d9,#4c1d95);color:#fff;padding:18px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.logo{font-size:20px;font-weight:800;margin-bottom:2px}.logo small{display:block;font-size:11px;font-weight:500;opacity:.75}
+aside a{color:#fff;text-decoration:none;padding:9px 12px;border-radius:9px;font-size:14px;opacity:.85}aside a:hover{background:rgba(255,255,255,.16);opacity:1}
+.ctl{margin-top:auto;background:rgba(0,0,0,.22);padding:12px;border-radius:12px;font-size:12px}
+.ctl label{display:block;margin:6px 0 2px;opacity:.8}.ctl input{width:100%;padding:7px;border-radius:7px;border:0;background:rgba(255,255,255,.92);color:#222}
+.ctl button{margin-top:10px;width:100%;padding:10px;border:0;border-radius:9px;background:#fff;color:#4c1d95;font-weight:700;cursor:pointer}
+.ctl button:disabled{opacity:.6;cursor:default}
+main{flex:1;min-width:0;padding:18px 22px;display:grid;gap:16px;align-content:start}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top h1{margin:0;font-size:22px;flex:1}
+.dots span{font-size:11px;color:var(--mu);margin-left:8px}.dots i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:3px}.dots i.ok{background:var(--grn)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.kpi{border-radius:16px;padding:16px 18px;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.kpi small{opacity:.85;font-size:12px}.kpi b{display:block;font-size:30px;margin-top:4px;font-variant-numeric:tabular-nums}
+.k1{background:linear-gradient(135deg,#7c3aed,#6d28d9)}.k2{background:linear-gradient(135deg,#2563eb,#3b82f6)}.k3{background:linear-gradient(135deg,#16a34a,#22c55e)}.k4{background:linear-gradient(135deg,#ea580c,#f59e0b)}
+.bar{height:6px;background:rgba(255,255,255,.3);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#fff;transition:width .6s}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.card h2{margin:0 0 10px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:16px}.row2{display:grid;grid-template-columns:1fr 1.3fr;gap:16px}
+@media(max-width:1000px){.kpis{grid-template-columns:1fr 1fr}.row,.row2{grid-template-columns:1fr}aside{display:none}}
+svg text{fill:var(--tx);font-size:11px}.zone{fill:none;stroke:var(--mu);stroke-dasharray:6 5;opacity:.55}
+.edge{stroke:var(--line);stroke-width:2}.edge.on{stroke:var(--pur2);stroke-width:3.5}
+.lanes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.lane{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px}
+.lane h3{margin:0;font-size:14px}.lane .sub{font-size:11px;color:var(--mu);margin:2px 0 6px}
+.chip{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;color:#fff}
+.chip.large{background:var(--pur)}.chip.small{background:var(--org)}.chip.st{background:var(--line);color:var(--tx)}.chip.done{background:var(--grn)}.chip.fail{background:var(--red)}
+.price{font-size:20px;font-weight:700}.lg{font-size:10px;color:var(--mu)}
+#feed,#out{max-height:290px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.f{padding:6px 9px;border-left:3px solid var(--mu);background:var(--panel2);border-radius:6px}.f b{font-size:10px;text-transform:uppercase;color:var(--mu);letter-spacing:.05em}
+.o{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;background:var(--panel2);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{font-size:11px;text-transform:uppercase;color:var(--mu);text-align:left;padding:6px 4px}td{padding:7px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.empty{color:var(--mu);font-size:13px;padding:6px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;margin-top:8px}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+/* Product polish */
+:root{--bg:#08111f;--panel:#101d2d;--panel2:#142438;--line:#24364b;--tx:#edf5f7;--mu:#91a5b8;--pur:#7257ff;--pur2:#9a8cff;--grn:#40d6aa;--org:#ffbd69}
+body{background:radial-gradient(ellipse at 75% -20%,rgba(71,97,177,.2),transparent 42%),var(--bg);font-family:Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;line-height:1.45}
+aside{width:250px;background:linear-gradient(180deg,#121f34,#0c1726);border-right:1px solid var(--line);padding:24px 16px}
+.logo{font-size:18px;letter-spacing:-.03em}.logo small{color:#b4c5d5;letter-spacing:.04em;text-transform:uppercase;font-size:9px;margin:6px 0 18px}
+aside a{border:1px solid transparent;color:#b8c8d8}aside a:hover{background:#1b2b40;border-color:#2d425b}
+main{padding:28px clamp(18px,3vw,48px);gap:20px;max-width:1700px;margin:0 auto;width:100%}
+.hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:28px;align-items:center;min-height:320px;padding:clamp(24px,4vw,48px);border:1px solid #263d56;border-radius:26px;background:linear-gradient(120deg,rgba(17,34,53,.98),rgba(17,30,54,.88) 58%,rgba(38,37,77,.82));box-shadow:0 24px 70px rgba(0,0,0,.24)}
+.hero-copy{position:relative;z-index:2}.eyebrow{display:inline-flex;align-items:center;gap:8px;color:#8ce5ce;font-size:11px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--grn);box-shadow:0 0 14px var(--grn)}
+.hero h1{max-width:680px;margin:15px 0 12px;font-size:clamp(32px,4vw,54px);line-height:1.04;letter-spacing:-.045em}.hero p{max-width:610px;margin:0;color:#aabed0;font-size:15px;line-height:1.7}.hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px}.hero-actions a,.hero-actions button{display:inline-flex;align-items:center;gap:9px;padding:12px 17px;border-radius:11px;font:inherit;font-size:13px;font-weight:750;text-decoration:none;cursor:pointer}.primary{border:0;background:linear-gradient(135deg,#8270ff,#5c46e8);color:white;box-shadow:0 8px 24px rgba(114,87,255,.28)}.secondary{border:1px solid #364b64;background:rgba(255,255,255,.03);color:#e5edf5}
+.hero-control{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:18px}.hero-control label{display:grid;gap:5px;color:#9eb2c6;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero-control input{width:125px;padding:10px 11px;border:1px solid #344a62;border-radius:9px;background:#0b1725;color:#f2f6fa;font:inherit;font-size:13px}.hero-control input:focus{outline:2px solid #8270ff;outline-offset:1px}
+.hero-art{position:relative;height:265px;perspective:850px;display:grid;place-items:center;isolation:isolate}.orb{position:relative;width:min(280px,70vw);aspect-ratio:1;border-radius:50%;transform:rotateX(58deg) rotateZ(-24deg);transform-style:preserve-3d;background:radial-gradient(circle at 50% 50%,rgba(85,228,198,.14),rgba(93,72,232,.08) 42%,transparent 68%);box-shadow:0 0 90px rgba(102,103,255,.22)}
+.orb:before,.orb:after{content:"";position:absolute;inset:8%;border:1px solid rgba(126,161,255,.4);border-radius:50%;transform:translateZ(22px)}.orb:after{inset:22%;border-color:rgba(93,229,199,.5);transform:translateZ(50px)}
+.orbit{position:absolute;inset:-8% 10%;border:1px solid rgba(151,168,255,.34);border-radius:50%;transform:translateZ(36px) rotateY(62deg)}.orbit.two{inset:10% -8%;transform:translateZ(12px) rotateY(-58deg)}
+.core{position:absolute;left:50%;top:50%;width:62px;height:62px;display:grid;place-items:center;border:1px solid rgba(173,164,255,.8);border-radius:18px;background:linear-gradient(145deg,#4c44b7,#192d52);box-shadow:0 0 38px rgba(117,97,255,.55);transform:translate(-50%,-50%) translateZ(74px);font-size:26px}
+.sat{position:absolute;width:34px;height:34px;display:grid;place-items:center;border:1px solid #56748d;border-radius:12px;background:#142b40;box-shadow:0 8px 24px #060e18;font-size:15px;transform:translateZ(65px);animation:float 4s ease-in-out infinite}.sat.s1{left:10%;top:28%}.sat.s2{right:7%;top=34%;animation-delay:-1s}.sat.s3{left:29%;bottom:4%;animation-delay:-2s}.sat.s4{right:23%;bottom:8%;animation-delay:-3s}@keyframes float{50%{translate:0 -9px}}
+.top{min-height:30px}.top h1{display:none}.dots{display:flex;flex-wrap:wrap;gap:4px 10px}.dots span{margin:0;padding:5px 8px;border:1px solid var(--line);border-radius:99px;background:#0d1928;font-size:10px}.kpi{border:1px solid rgba(255,255,255,.12);min-height:132px}.kpi b{font-size:clamp(25px,2.4vw,34px);letter-spacing:-.04em}.k1{background:linear-gradient(135deg,#5141b8,#312d79)}.k2{background:linear-gradient(135deg,#1d6598,#17466c)}.k3{background:linear-gradient(135deg,#14785f,#125244)}.k4{background:linear-gradient(135deg,#9b5528,#713d26)}
+.map-wrap{position:relative;min-height:320px;overflow:hidden;border:1px solid #23374d;border-radius:14px;background:radial-gradient(ellipse at 38% 50%,rgba(102,87,255,.09),transparent 55%),linear-gradient(145deg,#0d1928,#101b2c)}#map{display:block;min-height:320px}.edge-label{font-size:10px;font-weight:800;paint-order:stroke;stroke:#0d1928;stroke-width:4px;stroke-linejoin:round;pointer-events:none}.map-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px;color:var(--mu);font-size:10px}
+.order-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.order-head p{margin:4px 0 0;color:var(--mu);font-size:11px}.run-count{padding:5px 9px;border:1px solid var(--line);border-radius:99px;background:var(--panel2);color:#c3d2e0;font-size:10px}.order-list{display:grid;gap:9px}.order-row{display:grid;grid-template-columns:minmax(90px,1fr) auto minmax(180px,1.3fr) auto;gap:12px;align-items:center;padding:11px 12px;border:1px solid var(--line);border-left:3px solid #8494a7;border-radius:11px;background:var(--panel2)}.order-row.pending{border-left-color:#f5bc63}.order-row.completed{border-left-color:var(--grn)}.order-row.rejected{border-left-color:#fb7185}.order-row .meta{color:var(--mu);font-size:10px}.status-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:99px;background:rgba(245,188,99,.13);color:#ffd58b;font-size:10px;font-weight:800;text-transform:uppercase}.status-pill.completed{background:rgba(64,214,170,.12);color:#71e6c1}.status-pill.rejected{background:rgba(251,113,133,.13);color:#ff9dab}.status-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.qty-track{height:5px;margin-top:5px;overflow:hidden;border-radius:99px;background:#26384b}.qty-track i{display:block;height:100%;width:0;background:#f5bc63;transition:width .5s}.order-row.completed .qty-track i{background:var(--grn)}.order-row.rejected .qty-track i{background:#fb7185}.flow-arrow{color:#8f9db0;font-size:17px}.flow-arrow.buy{color:#58a6ff}.flow-arrow.sell{color:#ffbd69}.flow-arrow.rejected{color:#fb7185}
+.card{box-shadow:0 12px 36px rgba(0,0,0,.12);padding:18px 20px}.card h2{color:#bac9d8;letter-spacing:.1em}.row,.row2{gap:20px}.lane{border-color:#2b4057}.lane:hover{border-color:#596c91;transform:translateY(-2px);transition:.2s}.about{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;align-items:center}.about p{margin:0;color:#a7bacb;font-size:13px;line-height:1.75}.about-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.about-item{padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}.about-item b{display:block;margin-bottom:4px;font-size:12px}.about-item span{color:var(--mu);font-size:11px;line-height:1.5}.sim-note{margin-top:14px;color:#8ea4b7;font-size:10px}
+@media(max-width:1000px){aside{display:flex;position:relative;width:auto;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line)}.logo{margin-right:auto}.logo small{margin:0}.hero{grid-template-columns:1fr;min-height:0}.hero-art{height:210px;grid-row:1}.about{grid-template-columns:1fr}main{padding:16px}}
+@media(max-width:600px){aside{gap:2px}.logo{width:100%;margin-bottom:5px}aside a{font-size:11px;padding:7px}.hero{padding:20px}.hero-art{height:170px}.hero-control{align-items:stretch}.hero-control label{flex:1}.hero-control input{width:100%}.kpis{grid-template-columns:1fr 1fr;gap:9px}.kpi{padding:13px;min-height:112px}.kpi small{font-size:10px}.card{padding:14px}.about-grid{grid-template-columns:1fr}table{min-width:650px}.card:has(table){overflow:auto}.order-row{grid-template-columns:1fr auto;gap:7px}.order-row .meta{grid-column:1/-1}.flow-arrow{grid-column:2;grid-row:1}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style></head><body>
+<aside>
+ <div class="logo">⚖️ Saude Baazi<small>agent-to-agent marketplace</small></div>
+ <a href="#overview">Overview</a><a href="#negotiations">Negotiations</a><a href="#outreach">Outreach</a><a href="#contracts">Contracts</a><a href="#about">About</a>
+</aside>
+<main>
+ <section class="hero" id="overview">
+  <div class="hero-copy">
+   <span class="eyebrow">Agentic procurement network</span>
+   <h1>Big orders.<br>Smarter sourcing.</h1>
+   <p>One broker coordinates seller agents, private stock, price negotiation and delivery—turning a complex procurement request into a traceable set of lots.</p>
+   <div class="hero-actions"><button class="primary" id="run">▶ Run Big Order</button><a class="secondary" href="#about">Explore how it works <span aria-hidden="true">↘</span></a></div>
+   <div class="hero-control">
+    <label>Order size · kg<input id="qty" type="number" value="46000" min="1" step="1000"></label>
+    <label>Budget ceiling · PKR/kg<input id="maxp" type="number" value="5.90" min="0.01" step="0.05"></label>
+    <span class="sim-note">Budget is shared with the broker to evaluate offers.</span>
+   </div>
+  </div>
+  <div class="hero-art" aria-hidden="true"><div class="orb"><i class="orbit"></i><i class="orbit two"></i><div class="core">⚖</div><span class="sat s1">🏭</span><span class="sat s2">🧵</span><span class="sat s3">📡</span><span class="sat s4">🚚</span></div></div>
+ </section>
+ <div class="top"><div class="dots" id="dots" aria-label="Service status"></div></div>
+ <div class="kpis">
+  <div class="kpi k1"><small>Order total</small><b id="k1">—</b><small id="k1s">kg</small></div>
+  <div class="kpi k2"><small>Secured</small><b id="k2">0</b><small id="k2s">kg</small><div class="bar"><i id="pb"></i></div></div>
+  <div class="kpi k3"><small>Blended price</small><b id="k3">—</b><small>PKR/kg (purchased part)</small></div>
+  <div class="kpi k4"><small>Savings vs market avg</small><b id="k4">—</b><small>PKR</small></div>
+ </div>
+ <div class="row">
+  <div class="card"><h2>Marketplace map (live A2A traffic)</h2><div class="map-wrap">
+   <svg id="map" viewBox="0 0 1000 500" width="100%" preserveAspectRatio="xMidYMid meet">
+    <rect class="zone" x="760" y="28" width="220" height="430" rx="18"/><text x="780" y="52" style="fill:var(--mu)">External portals · simulated</text>
+    <defs><marker id="arrow-buy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff"/></marker><marker id="arrow-sell" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ffbd69"/></marker><marker id="arrow-rejected" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/></marker></defs>
+    <g id="mE"></g><g id="mN"></g><g id="mP"></g>
+   </svg>
+  </div><div class="map-legend"><span><i class="buy"></i>Buyer request / BUY</span><span><i class="sell"></i>Seller offer / SELL</span><span><i class="done"></i>Accepted / complete</span><span><i class="rejected"></i>Rejected / move on</span></div></div>
+  <div class="card"><h2>Who supplies the order</h2>
+   <svg id="donut" viewBox="0 0 200 200" width="100%" style="max-height:200px"></svg><div class="legend" id="leg"></div></div>
+ </div>
+ <section class="card" id="orders"><div class="order-head"><div><h2>Order monitor</h2><p>Submitted runs stay in the ledger with requested, secured and remaining quantities.</p></div><span class="run-count" id="run-count">0 runs</span></div><div class="order-list" id="order-list"><div class="empty">No orders yet. Submit a big order to start the live monitor.</div></div></section>
+ <div class="card" id="negotiations"><h2>Parallel negotiations — one lane per lot</h2><div class="lanes" id="lanes"><div class="empty">Run a big order to see lots appear.</div></div></div>
+ <div class="row2">
+  <div class="card" id="outreach"><h2>Outreach agent (external portals)</h2><div id="out"><div class="empty">Outreach starts only if the marketplace cannot cover the demand.</div></div></div>
+  <div class="card"><h2>Live agent conversation</h2><div id="feed"></div></div>
+ </div>
+ <div class="card" id="contracts"><h2>Contracts & delivery</h2><div id="ctr" class="empty">Waiting for deals…</div></div>
+ <section class="card about" id="about">
+  <div><h2>About Saude Baazi</h2><p>Saude Baazi is a simulated agent-to-agent procurement experience. A broker checks available stock, discovers participating suppliers, splits demand into lots, negotiates in parallel, and books logistics. The live map and event feed make each hand-off visible.</p><div class="sim-note">Demo environment only: sellers, external portals, offers and onboarding are simulated. No real supplier or portal APIs are called.</div></div>
+  <div class="about-grid"><div class="about-item"><b>01 · Discover</b><span>Agent Cards expose supplier capacity and delivery details.</span></div><div class="about-item"><b>02 · Plan</b><span>Demand is allocated across large and spot lots.</span></div><div class="about-item"><b>03 · Negotiate</b><span>Seller agents handle private pricing and confirm each PO.</span></div><div class="about-item"><b>04 · Deliver</b><span>Confirmed lots are handed to the logistics agent.</span></div></div>
+ </section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const PALETTE = ['#9a8cff', '#58a6ff', '#40d6aa', '#ffbd69', '#ed7bc4', '#55c8d8', '#e3ca62', '#a8d36a'];
+const POS = { broker: [430, 250], nishat_mcp: [430, 75], logistics: [430, 430] };
+let since = 0;
+let currentRun = null;
+let viewRun = null;
+let state;
+let orders = [];
+
+function flowId(value) { return `flow-${String(value).replace(/[^a-zA-Z0-9_-]/g, '-')}`; }
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+function svg(tag, attrs, parent) {
+  const element = document.createElementNS(SVG_NS, tag);
+  Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
+  if (parent) parent.appendChild(element);
+  return element;
+}
+const agentId = id => id === 'buyer' ? 'broker' : id;
+function updateOrder(update) {
+  if (update.run === null || update.run === undefined) return;
+  let order = orders.find(item => item.run === update.run);
+  if (!order) { order = { run: update.run, status: 'pending', requested_kg: 0, secured_kg: 0, remaining_kg: 0 }; orders.push(order); }
+  Object.assign(order, update);
+  if (order.requested_kg && order.status === 'pending') order.remaining_kg = Math.max(0, order.requested_kg - order.secured_kg);
+  renderOrders();
+}
+function renderOrders() {
+  byId('run-count').textContent = `${orders.length} ${orders.length === 1 ? 'run' : 'runs'}`;
+  if (!orders.length) { byId('order-list').innerHTML = '<div class="empty">No orders yet. Submit a big order to start the live monitor.</div>'; return; }
+  byId('order-list').innerHTML = [...orders].sort((a, b) => b.run - a.run).map(order => {
+    const status = ['pending', 'completed', 'rejected'].includes(order.status) ? order.status : 'pending';
+    const requested = Number(order.requested_kg || 0), secured = Number(order.secured_kg || 0);
+    const remaining = Number(order.remaining_kg ?? Math.max(0, requested - secured));
+    const percent = requested ? Math.max(0, Math.min(100, secured / requested * 100)) : 0;
+    const arrow = status === 'completed' ? '✓' : status === 'rejected' ? '×' : '→';
+    return `<div class="order-row ${status}"><div><strong>Run #${escapeHtml(order.run)}</strong><div class="meta">Requested ${requested.toLocaleString()} kg</div></div><span class="flow-arrow ${status === 'rejected' ? 'rejected' : status === 'completed' ? 'sell' : 'buy'}" aria-label="${status}">${arrow}</span><div><span class="status-pill ${status}">${status}</span><div class="qty-track"><i style="width:${percent}%"></i></div><div class="meta">Secured ${secured.toLocaleString()} kg · Remaining ${remaining.toLocaleString()} kg</div></div><div class="meta">${status === 'completed' ? 'Order processed' : status === 'rejected' ? 'No acceptable deal' : 'In progress'}</div></div>`;
+  }).join('');
+}
+function resetView(runId = null) {
+  viewRun = runId;
+  state = { sellers: {}, order: [], lots: {}, done: {}, own: 0, total: 0, need: 0, colors: {}, colorIndex: 0, currentOrderRun: runId };
+  ['mE', 'mN', 'mP', 'donut', 'leg', 'lanes', 'feed', 'out', 'ctr'].forEach(id => byId(id).replaceChildren());
+  byId('lanes').innerHTML = '<div class="empty">Run a big order to see lots appear.</div>';
+  byId('out').innerHTML = '<div class="empty">Outreach starts only if the marketplace cannot cover demand.</div>';
+  byId('ctr').className = 'empty'; byId('ctr').textContent = 'Waiting for deals…';
+  ['k1', 'k3', 'k4'].forEach(id => byId(id).textContent = '—');
+  byId('k1s').textContent = 'kg'; byId('k2').textContent = '0'; byId('pb').style.width = '0';
+  drawBase();
+}
+function node(id, label, sub, color, dashed = false) {
+  const [x, y] = POS[id];
+  const group = svg('g', { id: `node-${id}` }, byId('mN'));
+  svg('circle', { cx: x, cy: y, r: 24, fill: 'var(--panel)', stroke: color, 'stroke-width': 3, 'stroke-dasharray': dashed ? '4 3' : '0' }, group);
+  svg('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 14 }, group).textContent = id === 'broker' ? '🤝' : id === 'logistics' ? '🚚' : id === 'nishat_mcp' ? '🏭' : '🧵';
+  svg('text', { x, y: y + 42, 'text-anchor': 'middle', 'font-weight': 700 }, group).textContent = label;
+  if (sub) svg('text', { x, y: y + 55, 'text-anchor': 'middle', style: 'fill:var(--mu);font-size:10px' }, group).textContent = sub;
+}
+function edge(from, to, { color = '#2c4057', marker = '', dashed = false, label = '' } = {}) {
+  const a = POS[from], b = POS[to];
+  if (!a || !b) return;
+  const key = `${from}-${to}`, id = flowId(key);
+  let line = byId(id);
+  if (!line) line = svg('line', { id }, byId('mE'));
+  line.setAttribute('class', 'edge'); line.setAttribute('x1', a[0]); line.setAttribute('y1', a[1]);
+  line.setAttribute('x2', b[0]); line.setAttribute('y2', b[1]); line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', 2.4); line.setAttribute('stroke-dasharray', dashed ? '5 5' : '0');
+  if (marker) line.setAttribute('marker-end', `url(#arrow-${marker})`); else line.removeAttribute('marker-end');
+  let labelNode = byId(flowId(`label-${key}`));
+  if (label) {
+    if (!labelNode) labelNode = svg('text', { id: flowId(`label-${key}`), 'text-anchor': 'middle', class: 'edge-label' }, byId('mE'));
+    labelNode.textContent = label; labelNode.setAttribute('x', (a[0] + b[0]) / 2);
+    labelNode.setAttribute('y', (a[1] + b[1]) / 2 - 7); labelNode.setAttribute('fill', color);
+  }
+}
+function drawBase() {
+  node('broker', 'Saude Baazi Broker', '', PALETTE[0]);
+  node('nishat_mcp', 'Own stock (MCP)', 'private', '#94a3b8');
+  node('logistics', 'TCS Logistics', '', PALETTE[2]);
+  edge('broker', 'nishat_mcp'); edge('broker', 'logistics');
+}
+function colorOf(id) {
+  if (!state.colors[id]) state.colors[id] = PALETTE[state.colorIndex++ % PALETTE.length];
+  return state.colors[id];
+}
+function registry(sellers = []) {
+  const members = sellers.filter(seller => seller.member), external = sellers.filter(seller => !seller.member);
+  members.forEach((seller, index) => {
+    const angle = (-150 + index * (300 / Math.max(members.length - 1, 1))) * Math.PI / 180;
+    POS[seller.id] = [430 + 300 * Math.cos(angle), 250 + 175 * Math.sin(angle)];
+  });
+  external.forEach((seller, index) => {
+    POS[seller.id] = [850, 130 + index * 115];
+    edge(seller.id, 'broker', { color: '#66758c', marker: 'buy', dashed: true });
+  });
+  byId('mN').replaceChildren(); byId('mE').replaceChildren(); drawBase();
+  sellers.forEach(seller => {
+    state.sellers[seller.id] = seller;
+    const sub = seller.member ? `${seller.city} · ${(seller.capacity_kg / 1000).toFixed(1)}t` : seller.portal || '';
+    node(seller.id, seller.name.replace(' (sim)', '').split(' ')[0], sub, colorOf(seller.id), !seller.member);
+    if (seller.member) edge('broker', seller.id);
+    else edge(seller.id, 'broker', { color: '#66758c', marker: 'buy', dashed: true });
+  });
+}
+function packet(source, target, color) {
+  source = agentId(source); target = agentId(target);
+  if (!POS[source] || !POS[target] || source === target) return;
+  const a = POS[source], b = POS[target];
+  const route = byId(flowId(`${source}-${target}`)) || byId(flowId(`${target}-${source}`));
+  if (route) { route.classList.add('on'); setTimeout(() => route.classList.remove('on'), 900); }
+  const dot = svg('circle', { r: 6, fill: color || '#fff', stroke: '#fff', 'stroke-width': 1.5 }, byId('mP'));
+  const start = performance.now();
+  (function animate(now) {
+    const progress = Math.min((now - start) / 700, 1);
+    dot.setAttribute('cx', a[0] + (b[0] - a[0]) * progress);
+    dot.setAttribute('cy', a[1] + (b[1] - a[1]) * progress);
+    if (progress < 1) requestAnimationFrame(animate); else dot.remove();
+  })(start);
+}
+function donut() {
+  const parts = [];
+  if (state.own) parts.push({ name: 'Own stock', qty: state.own, color: '#94a3b8', done: true });
+  state.order.forEach(lot => parts.push({ name: state.sellers[lot.seller]?.name.replace(' (sim)', '') || lot.seller, qty: lot.qty_kg, color: colorOf(lot.seller), done: !!state.done[lot.id] }));
+  const total = parts.reduce((sum, part) => sum + part.qty, 0) || 1, circumference = 2 * Math.PI * 60;
+  let offset = 0; byId('donut').replaceChildren();
+  parts.forEach(part => {
+    const length = part.qty / total * circumference;
+    svg('circle', { cx: 100, cy: 100, r: 60, fill: 'none', stroke: part.color, 'stroke-width': 26, 'stroke-dasharray': `${length} ${circumference - length}`, 'stroke-dashoffset': -offset, transform: 'rotate(-90 100 100)', opacity: part.done ? 1 : .35 }, byId('donut'));
+    offset += length;
+  });
+  svg('text', { x: 100, y: 98, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700 }, byId('donut')).textContent = `${Math.round(total / 1000)}t`;
+  svg('text', { x: 100, y: 114, 'text-anchor': 'middle', style: 'fill:var(--mu);font-size:10px' }, byId('donut')).textContent = 'planned volume';
+  byId('leg').innerHTML = parts.map(part => `<span><i style="background:${part.color};opacity:${part.done ? 1 : .35}"></i>${escapeHtml(part.name)} ${part.qty.toLocaleString()}kg</span>`).join('');
+}
+function secured() {
+  const quantity = Object.values(state.done).reduce((sum, lot) => sum + lot.qty_kg, 0) + state.own;
+  byId('k2').textContent = quantity.toLocaleString();
+  byId('pb').style.width = `${state.total ? Math.min(100, quantity / state.total * 100) : 0}%`;
+}
+function buildLots(lots = []) {
+  state.order = lots; byId('lanes').replaceChildren();
+  lots.forEach(lot => edge('broker', lot.seller, { color: '#58a6ff', marker: 'buy', dashed: true }));
+  lots.forEach(lot => {
+    const seller = state.sellers[lot.seller] || { name: lot.seller, city: '' };
+    const card = document.createElement('div'); card.className = 'lane pending'; card.id = `lane-${lot.id}`; card.dataset.seller = lot.seller;
+    state.lots[lot.id] = { bids: [], asks: [], seller: lot.seller, qty_kg: lot.qty_kg };
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3 id="seller-${escapeHtml(lot.id)}" style="color:${colorOf(lot.seller)}">${escapeHtml(lot.id)} · ${escapeHtml(seller.name.replace(' (sim)', ''))}</h3><span class="chip ${escapeHtml(lot.kind)}">${escapeHtml(lot.kind)}</span></div><div class="sub">${Number(lot.qty_kg).toLocaleString()} kg · ${escapeHtml(seller.city)}</div><svg viewBox="0 0 230 70" width="100%" id="ch-${escapeHtml(lot.id)}"></svg><div style="display:flex;justify-content:space-between;align-items:center"><span class="chip st" id="st-${escapeHtml(lot.id)}">pending</span><span class="price" id="pr-${escapeHtml(lot.id)}">—</span></div><div class="lg">Seller ask · buyer offer</div>`;
+    byId('lanes').appendChild(card);
+  });
+  donut();
+}
+function chart(id) {
+  const lot = state.lots[id]; if (!lot) return;
+  const values = [...lot.bids, ...lot.asks].map(point => point[1]); if (!values.length) return;
+  const low = Math.min(...values) - .15, high = Math.max(...values) + .15;
+  const maxRound = Math.max(...[...lot.bids, ...lot.asks].map(point => point[0]), 1);
+  const x = round => 12 + round / maxRound * 196, y = price => 6 + (high - price) / (high - low) * 56;
+  const polyline = (points, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.4" points="${points.map(point => `${x(point[0])},${y(point[1])}`).join(' ')}"/>` + points.map(point => `<circle cx="${x(point[0])}" cy="${y(point[1])}" r="3" fill="${color}"/>`).join('');
+  byId(`ch-${id}`).innerHTML = polyline(lot.asks, '#ffbd69') + polyline(lot.bids, '#58a6ff');
+}
+function setLane(id, text, status = 'st') {
+  const badge = byId(`st-${id}`), card = byId(`lane-${id}`);
+  if (badge) { badge.textContent = text; badge.className = `chip ${status}`; }
+  if (!card) return;
+  card.classList.remove('completed', 'rejected', 'pending');
+  card.classList.add(status === 'done' ? 'completed' : status === 'fail' ? 'rejected' : 'pending');
+  const route = byId(flowId(`broker-${card.dataset.seller}`));
+  if (route) route.setAttribute('stroke', status === 'done' ? '#40d6aa' : status === 'fail' ? '#fb7185' : '#58a6ff');
+}
+function addFeed(event) {
+  const item = document.createElement('div'); item.className = 'f';
+  item.style.borderColor = event.kind === 'mcp' ? '#94a3b8' : colorOf(agentId(event.source));
+  const title = document.createElement('b');
+  title.textContent = `${agentId(event.source)}${event.target ? ` → ${agentId(event.target)}` : ''}${event.data?.type ? ` · ${event.data.type}` : ''}`;
+  item.append(title, document.createElement('br'), document.createTextNode(event.text || ''));
+  byId('feed').prepend(item);
+  while (byId('feed').children.length > 70) byId('feed').lastElementChild.remove();
+}
+function addOutreach(icon, text) {
+  if (byId('out').querySelector('.empty')) byId('out').replaceChildren();
+  const item = document.createElement('div'); item.className = 'o';
+  const badge = document.createElement('span'); badge.textContent = icon;
+  const message = document.createElement('span'); message.textContent = text;
+  item.append(badge, message); byId('out').appendChild(item); byId('out').scrollTop = byId('out').scrollHeight;
+}
+function render(event) {
+  const data = event.data || {}, eventRun = event.run_id ?? data.run_id;
+  if (eventRun !== undefined && state.currentOrderRun !== eventRun) resetView(eventRun);
+  addFeed(event);
+  if (event.source && event.target) packet(event.source, event.target, colorOf(agentId(event.source)));
+  if (data.phase === 'registry') registry(data.sellers);
+  if (data.phase === 'order') {
+    state.total = data.total_kg; state.own = data.own_kg; state.need = data.need_kg;
+    state.currentOrderRun = eventRun ?? currentRun;
+    updateOrder({ run: state.currentOrderRun, status: 'pending', requested_kg: data.total_kg, secured_kg: data.own_kg, remaining_kg: data.need_kg });
+    byId('k1').textContent = Number(data.total_kg).toLocaleString();
+    byId('k1s').textContent = `kg · own ${Number(data.own_kg).toLocaleString()} + market ${Number(data.need_kg).toLocaleString()}`;
+    secured();
+  }
+  if (data.phase === 'plan' && data.final) buildLots(data.lots);
+  if (data.phase === 'outreach_start') addOutreach('📣', event.text);
+  if (data.phase === 'outreach_send') addOutreach('📨', event.text);
+  if (data.phase === 'outreach_reply') addOutreach({ joined: '✅', followup: '⏳', no_reply: '🔇' }[data.status] || '•', event.text);
+  if (event.kind === 'a2a' && data.lot && state.lots[data.lot]) {
+    const lot = state.lots[data.lot];
+    if (data.type === 'offer') {
+      lot.bids.push([data.round, data.price]); setLane(data.lot, `BUY PKR ${Number(data.price).toFixed(2)} · round ${data.round}`);
+      edge('broker', lot.seller, { color: '#58a6ff', marker: 'buy' });
+    }
+    if (data.type === 'quote') { lot.asks.push([0, data.price]); setLane(data.lot, `SELL quote PKR ${Number(data.price).toFixed(2)}`); edge(event.source, 'broker', { color: '#ffbd69', marker: 'sell' }); }
+    if (data.type === 'counter') { lot.asks.push([data.round, data.price]); setLane(data.lot, `SELL counter PKR ${Number(data.price).toFixed(2)}`); edge(event.source, 'broker', { color: '#ffbd69', marker: 'sell' }); }
+    if (data.type === 'accept') { lot.asks.push([data.round, data.price]); setLane(data.lot, `Accepted PKR ${Number(data.price).toFixed(2)}`); edge(event.source, 'broker', { color: '#40d6aa', marker: 'sell' }); }
+    if (data.type === 'confirmed') setLane(data.lot, 'PO confirmed');
+    if (data.type === 'booked') setLane(data.lot, 'shipping booked');
+    if (data.type === 'reject') { setLane(data.lot, `Rejected · ${data.reason || 'seller declined'}`, 'fail'); edge(event.source, 'broker', { color: '#fb7185', marker: 'rejected' }); }
+    chart(data.lot);
+  }
+  if (data.phase === 'lot_retry') {
+    const lot = state.lots[data.lot];
+    setLane(data.lot, `Moving on → ${data.to_seller} · ${Number(data.qty_kg).toLocaleString()}kg`);
+    if (lot) {
+      lot.seller = data.to_seller;
+      const seller = state.sellers[data.to_seller];
+      byId(`lane-${data.lot}`).dataset.seller = data.to_seller;
+      byId(`seller-${data.lot}`).textContent = `${data.lot} · ${seller?.name.replace(' (sim)', '') || data.to_seller}`;
+    }
+    edge('broker', data.to_seller, { color: '#58a6ff', marker: 'buy', dashed: true });
+    addOutreach('↪', `[${data.lot}] Rejected by ${data.from_seller}; trying ${data.to_seller}.`);
+  }
+  if (data.phase === 'lot_done') {
+    state.done[data.lot] = data; setLane(data.lot, `✓ Accepted · ${Number(data.qty_kg).toLocaleString()}kg @ PKR ${Number(data.price).toFixed(2)}`, 'done');
+    edge(data.seller, 'broker', { color: '#40d6aa', marker: 'sell' });
+    updateOrder({ run: state.currentOrderRun, status: 'pending', secured_kg: Object.values(state.done).reduce((sum, value) => sum + value.qty_kg, 0) + state.own });
+  }
+  if (data.phase === 'lot_failed') { setLane(data.lot, `Rejected · ${data.reason || 'price/capacity; move on'}`, 'fail'); edge(event.target || 'broker', 'broker', { color: '#fb7185', marker: 'rejected' }); }
+  if (event.kind === 'result') {
+    const runId = data.run_id ?? eventRun ?? state.currentOrderRun;
+    updateOrder({ run: runId, status: data.status === 'success' || data.status === 'partial' ? 'completed' : 'rejected', requested_kg: data.total_kg, secured_kg: (data.own_kg || 0) + (data.purchased_kg || 0), remaining_kg: data.unfilled_kg || 0 });
+    byId('k3').textContent = `PKR ${Number(data.avg_price || 0).toFixed(2)}`;
+    byId('k4').textContent = `PKR ${Math.round(data.savings_PKR ?? data.savings_usd ?? 0).toLocaleString()}`;
+    const total = data.total_PKR ?? data.total_usd ?? 0;
+    const rows = (data.lots || []).map(lot => `<tr><td>${escapeHtml(lot.lot)} <span class="chip ${escapeHtml(lot.kind)}">${escapeHtml(lot.kind)}</span></td><td>${escapeHtml(lot.seller_name)}</td><td>${Number(lot.qty_kg).toLocaleString()}</td><td>PKR ${Number(lot.price).toFixed(2)}</td><td>${escapeHtml(lot.lead_days)}d</td><td>${escapeHtml(lot.po_id)}</td><td>${escapeHtml(lot.tracking_id)}</td></tr>`).join('');
+    (data.lots || []).forEach(lot => { setLane(lot.lot, `✓ Complete · ${Number(lot.qty_kg).toLocaleString()}kg @ PKR ${Number(lot.price).toFixed(2)}`, 'done'); edge(lot.seller, 'broker', { color: '#40d6aa', marker: 'sell' }); });
+    (data.failed || []).forEach(lot => { setLane(lot.lot, `Rejected · ${lot.reason || 'no deal'}`, 'fail'); edge(lot.seller, 'broker', { color: '#fb7185', marker: 'rejected' }); });
+    byId('ctr').className = '';
+    byId('ctr').innerHTML = `<table><thead><tr><th>Lot</th><th>Seller</th><th>Qty kg</th><th>PKR/kg</th><th>Lead</th><th>PO</th><th>Tracking</th></tr></thead><tbody>${rows}</tbody></table><p style="margin:10px 0 0">Own stock <b>${Number(data.own_kg).toLocaleString()} kg</b> + market <b>${Number(data.purchased_kg).toLocaleString()} kg</b> · total <b>PKR ${Number(total).toLocaleString()}</b> · unfilled <b>${Number(data.unfilled_kg).toLocaleString()}</b> kg · all lots arrive within ~${escapeHtml(data.lead_days)}d + transit.<br><small style="color:var(--mu)">Seller cost floors stay private inside each seller agent. All sellers are simulated demo data.</small></p>`;
+    secured();
+  }
+  if (event.kind === 'error') addOutreach('⚠️', event.text || 'The run encountered an error.');
+}
+async function refreshOrders() {
+  try {
+    const response = await fetch('/api/market/orders');
+    const remoteOrders = (await response.json()).orders || [];
+    remoteOrders.forEach(remote => {
+      const old = orders.find(order => order.run === remote.run);
+      if (!old || (old.status === 'pending' && remote.status !== 'pending')) updateOrder(remote);
+      else if (old) { Object.assign(old, remote); renderOrders(); }
+    });
+  } catch (error) { /* Retry on the next scheduled refresh. */ }
+}
+async function poll() {
+  try {
+    const result = await (await fetch(`/api/events?since=${since}`)).json();
+    result.events.forEach(event => { since = event.id; render(event); });
+    byId('run').disabled = false;
+    if (result.events.length) refreshOrders();
+  } catch (error) { /* API may be starting or temporarily unavailable. */ }
+}
+async function refreshStatus() {
+  try {
+    const services = await (await fetch('/api/status')).json();
+    byId('dots').innerHTML = Object.entries(services).map(([name, ok]) => `<span><i class="${ok ? 'ok' : ''}"></i>${escapeHtml(name)}</span>`).join('');
+  } catch (error) { /* Keep the last known service status. */ }
+}
+async function bootstrap() {
+  try {
+    const result = await (await fetch('/api/events')).json();
+    currentRun = result.run;
+    since = result.events.reduce((latest, event) => Math.max(latest, Number(event.id) || 0), 0);
+  } catch (error) { /* Poll again when gateway is ready. */ }
+  await Promise.all([refreshStatus(), refreshOrders()]);
+}
+byId('run').addEventListener('click', async () => {
+  const qty = Number(byId('qty').value), maxPrice = Number(byId('maxp').value);
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(maxPrice) || maxPrice <= 0) {
+    addOutreach('⚠️', 'Enter a positive order quantity and a positive PKR/kg budget.'); return;
+  }
+  byId('run').disabled = true;
+  try {
+    const response = await fetch('/api/market/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qty_kg: qty, max_price: maxPrice }) });
+    const result = await response.json();
+    if (result.ok) { since = 0; refreshOrders(); }
+    else { byId('run').disabled = false; addOutreach('⏳', result.reason || 'Unable to queue order.'); }
+  } catch (error) { byId('run').disabled = false; addOutreach('⚠️', 'Could not reach gateway. Check that the services are running.'); }
+});
+resetView(); bootstrap();
+setInterval(poll, 400); setInterval(refreshStatus, 4000); setInterval(refreshOrders, 2000);
+addEventListener('pageshow', event => { if (event.persisted) bootstrap(); });
+</script></body></html>

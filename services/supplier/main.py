@@ -39,7 +39,7 @@ async def handle(d: dict) -> dict:
         sid = uuid.uuid4().hex[:8]
         SESSIONS[sid] = {"ask": pr["list_price"], "min": pr["min_price"], "qty": qty}
         out = {"type": "quote", "session": sid, "price": pr["list_price"], "qty_kg": qty, "round": 0}
-        await _say("quote", f"Quote for {qty} kg combed cotton yarn: ${pr['list_price']}/kg (list price).", out)
+        await _say("quote", f"Quote for {qty} kg combed cotton yarn: PKR{pr['list_price']}/kg (list price).", out)
         return out
 
     s = SESSIONS.get(d.get("session"))
@@ -50,11 +50,11 @@ async def handle(d: dict) -> dict:
         bid, rnd = d["price"], d.get("round", 1)
         if bid >= max(s["min"], s["ask"] * 0.97):
             out = {"type": "accept", "session": d["session"], "price": bid, "round": rnd}
-            await _say("accept", f"Your offer ${bid}/kg works for us. Please confirm the PO.", out)
+            await _say("accept", f"Your offer PKR{bid}/kg works for us. Please confirm the PO.", out)
             return out
         s["ask"] = max(s["min"], round((s["ask"] + bid) / 2, 2))
-        msg = await say(f"Counter a buyer offer of ${bid}/kg with ${s['ask']}/kg for yarn.",
-                        f"We can come down to ${s['ask']}/kg, quality and delivery guaranteed.")
+        msg = await say(f"Counter a buyer offer of PKR{bid}/kg with PKR{s['ask']}/kg for yarn.",
+                        f"We can come down to PKR{s['ask']}/kg, quality and delivery guaranteed.")
         out = {"type": "counter", "session": d["session"], "price": s["ask"], "round": rnd, "message": msg}
         await _say("counter", msg, out)
         return out
@@ -65,7 +65,7 @@ async def handle(d: dict) -> dict:
         stock = await call_tool("nishat_mcp", "reserve_stock", {"kg": s["qty"]}, caller=ME)
         po = "PO-NM-" + uuid.uuid4().hex[:6].upper()
         out = {"type": "confirmed", "po_id": po, "price": d["price"], "qty_kg": s["qty"]}
-        await _say("confirmed", f"PO {po} confirmed at ${d['price']}/kg. Stock reserved.", out)
+        await _say("confirmed", f"PO {po} confirmed at PKR{d['price']}/kg. Stock reserved.", out)
         return out
 
     return {"type": "reject", "reason": f"unknown type {t}"}

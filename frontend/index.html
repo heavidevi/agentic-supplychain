@@ -57,35 +57,35 @@ const EDGES=[['interloop_mcp','buyer'],['buyer','supplier'],['supplier','nishat_
 const col=n=>getComputedStyle(document.documentElement).getPropertyValue(NODES[n]?NODES[n].c:'--mu');
 const ek=(a,b)=>[a,b].sort().join('|');
 let since=0,run=-1,bids=[],asks=[];
-const $=id=>document.getElementById(id);
-$('edges').innerHTML=EDGES.map(([a,b])=>`<line class="edge" id="e-${ek(a,b)}" x1="${NODES[a].x}" y1="${NODES[a].y}" x2="${NODES[b].x}" y2="${NODES[b].y}"/>`).join('');
-$('nodes').innerHTML=Object.entries(NODES).map(([k,n])=>`<g class="node" id="n-${k}" style="color:var(${n.c})"><circle cx="${n.x}" cy="${n.y}" r="30" stroke="var(${n.c})"/><text x="${n.x}" y="${n.y+50}" text-anchor="middle">${n.l}</text></g>`).join('');
-function pulse(a,b){[$('n-'+a),$('n-'+b),$('e-'+ek(a,b))].forEach(el=>{if(!el)return;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),900)})}
-function drawChart(){const W=400,H=120,all=[...bids,...asks].map(p=>p[1]);if(!all.length){$('chart').innerHTML='';return}
+const PKR=id=>document.getElementById(id);
+PKR('edges').innerHTML=EDGES.map(([a,b])=>`<line class="edge" id="e-PKR{ek(a,b)}" x1="PKR{NODES[a].x}" y1="PKR{NODES[a].y}" x2="PKR{NODES[b].x}" y2="PKR{NODES[b].y}"/>`).join('');
+PKR('nodes').innerHTML=Object.entries(NODES).map(([k,n])=>`<g class="node" id="n-PKR{k}" style="color:var(PKR{n.c})"><circle cx="PKR{n.x}" cy="PKR{n.y}" r="30" stroke="var(PKR{n.c})"/><text x="PKR{n.x}" y="PKR{n.y+50}" text-anchor="middle">PKR{n.l}</text></g>`).join('');
+function pulse(a,b){[PKR('n-'+a),PKR('n-'+b),PKR('e-'+ek(a,b))].forEach(el=>{if(!el)return;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),900)})}
+function drawChart(){const W=400,H=120,all=[...bids,...asks].map(p=>p[1]);if(!all.length){PKR('chart').innerHTML='';return}
  const lo=Math.min(...all)-.2,hi=Math.max(...all)+.2,mr=Math.max(...[...bids,...asks].map(p=>p[0]),1);
  const X=r=>30+r/mr*(W-50),Y=v=>10+(hi-v)/(hi-lo)*(H-30);
- const line=(pts,c)=>`<polyline fill="none" stroke="var(${c})" stroke-width="2.5" points="${pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+pts.map(p=>`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="var(${c})"/>`).join('');
- $('chart').innerHTML=`<text x="2" y="14" style="font-size:10px;fill:var(--mu)">$${hi.toFixed(1)}</text><text x="2" y="${H-18}" style="font-size:10px;fill:var(--mu)">$${lo.toFixed(1)}</text>`+line(asks,'--sup')+line(bids,'--buy')+`<text x="30" y="${H-3}" style="font-size:10px;fill:var(--sup)">● supplier ask</text><text x="130" y="${H-3}" style="font-size:10px;fill:var(--buy)">● buyer bid</text>`}
-function step(s){const li=document.querySelector(`[data-s=${s}]`);if(li)li.classList.add('done')}
+ const line=(pts,c)=>`<polyline fill="none" stroke="var(PKR{c})" stroke-width="2.5" points="PKR{pts.map(p=>X(p[0])+','+Y(p[1])).join(' ')}"/>`+pts.map(p=>`<circle cx="PKR{X(p[0])}" cy="PKR{Y(p[1])}" r="3.5" fill="var(PKR{c})"/>`).join('');
+ PKR('chart').innerHTML=`<text x="2" y="14" style="font-size:10px;fill:var(--mu)">PKRPKR{hi.toFixed(1)}</text><text x="2" y="PKR{H-18}" style="font-size:10px;fill:var(--mu)">PKRPKR{lo.toFixed(1)}</text>`+line(asks,'--sup')+line(bids,'--buy')+`<text x="30" y="PKR{H-3}" style="font-size:10px;fill:var(--sup)">● supplier ask</text><text x="130" y="PKR{H-3}" style="font-size:10px;fill:var(--buy)">● buyer bid</text>`}
+function step(s){const li=document.querySelector(`[data-s=PKR{s}]`);if(li)li.classList.add('done')}
 function render(e){const d=e.data||{},t=d.type;pulse(e.source,e.target);
  if(e.kind==='a2a'){if(t==='offer')bids.push([d.round,d.price]);if(t==='quote')asks.push([0,d.price]);if(t==='counter'||t==='accept')asks.push([d.round,d.price]);drawChart();
   if(t==='discovery')step('discovery');if(t==='offer')step('negotiation');if(t==='confirmed')step('po');if(t==='booked')step('booked')}
  if(d.step==='shortage')step('shortage');
- const div=document.createElement('div');div.className='msg '+e.kind;div.style.borderColor=`var(${(NODES[e.source]||{}).c||'--mu'})`;
- const price=d.price?`<span class="chip">$${d.price}/kg</span>`:'';
- div.innerHTML=e.kind==='mcp'?`🔌 ${e.source} → ${e.target}: ${e.text}`:`<b>${e.source}${e.target?' → '+e.target:''}${t?' · '+t:''}</b>${price}<br>${e.text}`;
- $('log').appendChild(div);$('log').scrollTop=1e9;
+ const div=document.createElement('div');div.className='msg '+e.kind;div.style.borderColor=`var(PKR{(NODES[e.source]||{}).c||'--mu'})`;
+ const price=d.price?`<span class="chip">PKRPKR{d.price}/kg</span>`:'';
+ div.innerHTML=e.kind==='mcp'?`🔌 PKR{e.source} → PKR{e.target}: PKR{e.text}`:`<b>PKR{e.source}PKR{e.target?' → '+e.target:''}PKR{t?' · '+t:''}</b>PKR{price}<br>PKR{e.text}`;
+ PKR('log').appendChild(div);PKR('log').scrollTop=1e9;
  if(e.kind==='result'&&d.status==='success')contract(d)}
-function contract(d){$('contract').innerHTML=`<div class="big">$${d.agreed_price}/kg</div><div>list was $${d.list_price} · ${d.qty_kg} kg · total $${d.total_usd.toLocaleString()}</div>
- <div class="big sav">Saved $${d.savings_vs_list_usd.toLocaleString()}</div><div style="margin-top:8px">PO <b>${d.po_id}</b><br>TCS <b>${d.tracking_id}</b> · ETA ${d.eta_days} days<br><small>${d.legs.map(l=>l.leg).join('<br>')}</small><br><small>${d.note}</small></div>`;loadAudit()}
-async function loadPrivate(){const p=await (await fetch('/api/private')).json();if(p.error){$('priv').textContent='MCP offline';return}
- $('priv').innerHTML=`<table><tr><td>Order</td><td>${p.order.qty_pairs.toLocaleString()} pairs → ${p.order.destination}</td></tr><tr><td>Yarn per pair</td><td>${p.order.yarn_per_pair_kg} kg</td></tr><tr><td>Yarn stock</td><td>${p.inventory.combed_cotton_yarn_kg.toLocaleString()} kg</td></tr><tr><td>🔒 Max budget</td><td><b>$${p.budget.max_price_usd_per_kg}/kg</b></td></tr></table>`}
-async function loadAudit(){const a=await (await fetch('/api/audit')).json();if(a.checked)$('audit').textContent=a.leaked?'❌ Privacy audit: SECRET LEAKED':`✅ Privacy audit: ${a.events_scanned} events scanned, no secret leaked`}
-async function status(){const s=await (await fetch('/api/status')).json();$('dots').innerHTML=Object.entries(s).map(([k,v])=>`<span><i class="${v?'ok':''}"></i>${k}</span>`).join('')}
-function resetUI(){$('log').innerHTML='';bids=[];asks=[];drawChart();document.querySelectorAll('.steps li').forEach(l=>l.classList.remove('done'));$('contract').textContent='Waiting for a deal…';$('audit').textContent='Privacy audit: run scenario'}
+function contract(d){PKR('contract').innerHTML=`<div class="big">PKRPKR{d.agreed_price}/kg</div><div>list was PKRPKR{d.list_price} · PKR{d.qty_kg} kg · total PKRPKR{d.total_PKR.toLocaleString()}</div>
+ <div class="big sav">Saved PKRPKR{d.savings_vs_list_PKR.toLocaleString()}</div><div style="margin-top:8px">PO <b>PKR{d.po_id}</b><br>TCS <b>PKR{d.tracking_id}</b> · ETA PKR{d.eta_days} days<br><small>PKR{d.legs.map(l=>l.leg).join('<br>')}</small><br><small>PKR{d.note}</small></div>`;loadAudit()}
+async function loadPrivate(){const p=await (await fetch('/api/private')).json();if(p.error){PKR('priv').textContent='MCP offline';return}
+ PKR('priv').innerHTML=`<table><tr><td>Order</td><td>PKR{p.order.qty_pairs.toLocaleString()} pairs → PKR{p.order.destination}</td></tr><tr><td>Yarn per pair</td><td>PKR{p.order.yarn_per_pair_kg} kg</td></tr><tr><td>Yarn stock</td><td>PKR{p.inventory.combed_cotton_yarn_kg.toLocaleString()} kg</td></tr><tr><td>🔒 Max budget</td><td><b>PKRPKR{p.budget.max_price_PKR_per_kg}/kg</b></td></tr></table>`}
+async function loadAudit(){const a=await (await fetch('/api/audit')).json();if(a.checked)PKR('audit').textContent=a.leaked?'❌ Privacy audit: SECRET LEAKED':`✅ Privacy audit: PKR{a.events_scanned} events scanned, no secret leaked`}
+async function status(){const s=await (await fetch('/api/status')).json();PKR('dots').innerHTML=Object.entries(s).map(([k,v])=>`<span><i class="PKR{v?'ok':''}"></i>PKR{k}</span>`).join('')}
+function resetUI(){PKR('log').innerHTML='';bids=[];asks=[];drawChart();document.querySelectorAll('.steps li').forEach(l=>l.classList.remove('done'));PKR('contract').textContent='Waiting for a deal…';PKR('audit').textContent='Privacy audit: run scenario'}
 async function poll(){try{const r=await (await fetch('/api/events?since='+since)).json();
  if(r.run!==run){run=r.run;since=0;resetUI();return}
- r.events.forEach(e=>{since=e.id;render(e)});$('run').disabled=r.running}catch(e){}}
-$('run').onclick=async()=>{await fetch('/api/run',{method:'POST'});since=0;resetUI();loadPrivate()};
+ r.events.forEach(e=>{since=e.id;render(e)});PKR('run').disabled=r.running}catch(e){}}
+PKR('run').onclick=async()=>{await fetch('/api/run',{method:'POST'});since=0;resetUI();loadPrivate()};
 loadPrivate();status();setInterval(poll,400);setInterval(status,4000);
 </script></body></html>

@@ -16,6 +16,7 @@ import time
 
 import httpx
 from fastapi import Body, FastAPI, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -71,6 +72,11 @@ def _append_event(event: dict) -> None:
 
 EVENTS: list = _load_events()
 STATE = {"run": 0, "running": False}
+MARKET_ORDERS: list[dict] = []
+MARKET_QUEUE: list[dict] = []
+ACTIVE_MARKET_RUN: dict | None = None
+MARKET_WORKER: asyncio.Task | None = None
+MARKET_RUN_START_IDS: dict[int, int] = {}
 
 
 @asynccontextmanager
@@ -91,6 +97,23 @@ app = FastAPI(title="gateway", lifespan=lifespan)
 @app.post("/events")
 async def add_event(request: Request):
     e = await request.json()
+    data = e.get("data") or {}
+    if ACTIVE_MARKET_RUN is not None and (data.get("run_id") is None or data.get("run_id") == ACTIVE_MARKET_RUN["run"]):
+        e["run_id"] = e.get("run_id") or data.get("run_id") or ACTIVE_MARKET_RUN["run"]
+        if e["run_id"] == ACTIVE_MARKET_RUN["run"]:
+            if data.get("phase") == "order":
+                ACTIVE_MARKET_RUN["requested_kg"] = data.get("total_kg", ACTIVE_MARKET_RUN["requested_kg"])
+                ACTIVE_MARKET_RUN["secured_kg"] = data.get("own_kg", 0)
+                ACTIVE_MARKET_RUN["remaining_kg"] = data.get("need_kg", ACTIVE_MARKET_RUN["requested_kg"])
+            elif data.get("phase") == "lot_done":
+                ACTIVE_MARKET_RUN["secured_kg"] += data.get("qty_kg", 0)
+                ACTIVE_MARKET_RUN["remaining_kg"] = max(0, ACTIVE_MARKET_RUN["requested_kg"] - ACTIVE_MARKET_RUN["secured_kg"])
+            elif e.get("kind") == "result":
+                ACTIVE_MARKET_RUN["secured_kg"] = data.get("own_kg", 0) + data.get("purchased_kg", 0)
+                ACTIVE_MARKET_RUN["remaining_kg"] = data.get("unfilled_kg", 0)
+                ACTIVE_MARKET_RUN["status"] = "completed" if data.get("status") in ("success", "partial") and ACTIVE_MARKET_RUN["secured_kg"] > 0 else "rejected"
+            elif e.get("kind") == "error":
+                ACTIVE_MARKET_RUN["status"] = "rejected"
     _append_event(e)
     return {"ok": True}
 
@@ -98,8 +121,44 @@ async def add_event(request: Request):
 @app.get("/api/events")
 async def get_events(since: int = 0):
     with EVENTS_LOCK:
-        events = [e for e in EVENTS if e["id"] > since]
-    return {"run": STATE["run"], "running": STATE["running"], "events": events}
+        if ACTIVE_MARKET_RUN is not None:
+            run_id = ACTIVE_MARKET_RUN["run"]
+            start_id = MARKET_RUN_START_IDS.get(run_id, 0)
+            events = [event for event in EVENTS if event["id"] > max(since, start_id) and event.get("run_id") == run_id]
+        else:
+            events = [event for event in EVENTS if event["id"] > since]
+    return {"run": ACTIVE_MARKET_RUN["run"] if ACTIVE_MARKET_RUN is not None else STATE["run"], "running": STATE["running"], "events": events}
+
+
+@app.get("/api/market/orders")
+async def market_orders():
+    public_fields = ("run", "status", "requested_kg", "secured_kg", "remaining_kg")
+    return {"orders": [{key: order.get(key) for key in public_fields} for order in MARKET_ORDERS]}
+
+
+async def _run_market_queue():
+    global ACTIVE_MARKET_RUN
+    while MARKET_QUEUE:
+        order = MARKET_QUEUE.pop(0)
+        ACTIVE_MARKET_RUN = order
+        order["status"] = "pending"
+        with EVENTS_LOCK:
+            MARKET_RUN_START_IDS[order["run"]] = max((event.get("id", 0) for event in EVENTS), default=0)
+        try:
+            response = await send(url("market"), {"type": "big_order", **order["request"]}, timeout=900)
+            if isinstance(response, dict) and response.get("status") in ("success", "partial"):
+                order["status"] = "completed" if response.get("own_kg", 0) + response.get("purchased_kg", 0) > 0 else "rejected"
+                order["secured_kg"] = response.get("own_kg", 0) + response.get("purchased_kg", 0)
+                order["remaining_kg"] = response.get("unfilled_kg", 0)
+            elif order["status"] == "pending":
+                order["status"] = "rejected"
+        except Exception as e:  # noqa
+            order["status"] = "rejected"
+            _append_event({"kind": "error", "source": "gateway", "target": "",
+                           "text": f"Market run crashed: {e}", "data": {}, "run_id": order["run"]})
+        finally:
+            ACTIVE_MARKET_RUN = None
+    STATE["running"] = False
 
 
 class RunRequest(BaseModel):
@@ -124,9 +183,10 @@ async def run(body: RunRequest | None = Body(default=None)):
         return {"ok": False, "reason": "already running"}
     budget = body.budget if body is not None else None
     with EVENTS_LOCK:
-        EVENTS.clear()
-        _save_events_locked()
-    STATE["run"] += 1
+        if not MARKET_QUEUE and ACTIVE_MARKET_RUN is None:
+            EVENTS.clear()
+            _save_events_locked()
+    STATE["run"] = max(STATE["run"], max((order["run"] for order in MARKET_ORDERS), default=0)) + 1
     for srv in ("interloop_mcp", "nishat_mcp"):
         try:
             await call_tool(srv, "reset", quiet=True)
@@ -177,6 +237,40 @@ async def audit():
         events_scanned = len(EVENTS)
     secrets = [str(pr["cost_floor"]), str(pr["min_price"])]
     return {"checked": True, "events_scanned": events_scanned, "leaked": any(f'"{s}' in blob or f': {s}' in blob for s in secrets)}
+
+
+@app.post("/api/market/run")
+async def market_run(request: Request):
+    global MARKET_WORKER
+    if STATE["running"] and not MARKET_QUEUE and ACTIVE_MARKET_RUN is None:
+        return {"ok": False, "reason": "another scenario is already running"}
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            body = {}
+    except Exception:
+        body = {}
+    if not MARKET_QUEUE and ACTIVE_MARKET_RUN is None:
+        with EVENTS_LOCK:
+            EVENTS.clear()
+            _save_events_locked()
+    STATE["run"] = max(STATE["run"], max((order["run"] for order in MARKET_ORDERS), default=0)) + 1
+    order = {
+        "run": STATE["run"], "status": "pending", "requested_kg": body.get("qty_kg", 46000),
+        "secured_kg": 0, "remaining_kg": body.get("qty_kg", 46000), "request": body,
+    }
+    body["_gateway_run"] = order["run"]
+    MARKET_ORDERS.append(order)
+    MARKET_QUEUE.append(order)
+    STATE["running"] = True
+    if MARKET_WORKER is None or MARKET_WORKER.done():
+        MARKET_WORKER = asyncio.create_task(_run_market_queue())
+    return {"ok": True, "run": STATE["run"]}
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(ROOT / "frontend" / "saude-baazi.html")
 
 
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")

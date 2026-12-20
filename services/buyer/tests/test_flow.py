@@ -9,8 +9,8 @@ import services.buyer.main as buyer
 from services.buyer.tests.fakes import FakeSupplier, booked
 
 BUDGET = 5.8
-RESULT_FIELDS = {"status", "po_id", "qty_kg", "agreed_price", "list_price", "total_usd",
-                 "savings_vs_list_usd", "tracking_id", "eta_days", "legs", "note"}
+RESULT_FIELDS = {"status", "po_id", "qty_kg", "agreed_price", "list_price", "total_PKR",
+                 "savings_vs_list_PKR", "tracking_id", "eta_days", "legs", "note"}
 
 
 @pytest.fixture(params=["langgraph", "plain"])
@@ -24,7 +24,7 @@ def env(request, monkeypatch):
         return {"get_order": {"product": "Socks", "qty_pairs": 50000, "yarn_per_pair_kg": 0.10,
                               "destination": "Hamburg, DE", "deadline_days": state["deadline"]},
                 "get_inventory": {"combed_cotton_yarn_kg": 4000},
-                "get_budget": {"max_price_usd_per_kg": state["budget"]}}[tool]
+                "get_budget": {"max_price_PKR_per_kg": state["budget"]}}[tool]
 
     async def emit(kind, source, target="", text="", data=None):
         state["events"].append({"kind": kind, "source": source, "target": target, "text": text, "data": data or {}})

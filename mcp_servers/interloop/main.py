@@ -25,7 +25,7 @@ def seed():
         CREATE TABLE suppliers(name TEXT, country TEXT, item TEXT, lead_time_days INTEGER, reliability_pct REAL);
         INSERT INTO inventory VALUES('combed_cotton_yarn_kg', 4000);
         INSERT INTO orders VALUES('Socks (rush order)', 50000, 0.10, 'Hamburg, DE', 21);
-        INSERT INTO config VALUES('max_price_usd_per_kg', 5.80);
+        INSERT INTO config VALUES('max_price_PKR_per_kg', 5.80);
         INSERT INTO past_orders VALUES
           ('Socks (basic)', 30000, 'Hamburg, DE', '2026-02-14', 1),
           ('Socks (sports)', 45000, 'Rotterdam, NL', '2026-05-03', 1),
@@ -52,7 +52,7 @@ def get_order():
 
 def get_budget():  # SECRET
     with _c() as c:
-        return {"max_price_usd_per_kg": c.execute("SELECT value FROM config WHERE key='max_price_usd_per_kg'").fetchone()[0]}
+        return {"max_price_PKR_per_kg": c.execute("SELECT value FROM config WHERE key='max_price_PKR_per_kg'").fetchone()[0]}
 
 
 # ---- NEW tools (no budget / price info here) ----

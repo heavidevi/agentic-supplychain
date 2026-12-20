@@ -73,7 +73,7 @@ async def check_node(s: S) -> S:
     """1. Private data via MCP (never leaves Interloop)."""
     order = await call_tool("interloop_mcp", "get_order", caller=ME)
     inv = await call_tool("interloop_mcp", "get_inventory", caller=ME)
-    budget = (await call_tool("interloop_mcp", "get_budget", caller=ME))["max_price_usd_per_kg"]
+    budget = (await call_tool("interloop_mcp", "get_budget", caller=ME))["max_price_PKR_per_kg"]
     need = order["qty_pairs"] * order["yarn_per_pair_kg"]
     have = inv["combed_cotton_yarn_kg"]
     short = need - have
@@ -117,8 +117,8 @@ async def negotiate_node(s: S) -> S:
                {"deadline_days": deadline, "urgency": round(strat.urgency, 2)})
 
     async def send_offer(bid: float, rnd: int) -> dict:
-        msg = await say(f"Offer ${bid}/kg for {qty} kg yarn, mention long-term relationship.",
-                        f"Our offer is ${bid}/kg for {qty} kg. We are a repeat export customer.")
+        msg = await say(f"Offer PKR{bid}/kg for {qty} kg yarn, mention long-term relationship.",
+                        f"Our offer is PKR{bid}/kg for {qty} kg. We are a repeat export customer.")
         return await a2a("supplier", sup_url, {"type": "offer", "session": sid, "price": bid, "round": rnd, "message": msg}, msg)
 
     out = await negotiate(strat, q["price"], send_offer)
@@ -128,7 +128,7 @@ async def negotiate_node(s: S) -> S:
                            why or "unexpected reply", rounds=out.rounds)
     if out.agreed is None:
         raise BuyerFailure("negotiation", f"No deal within budget after {out.rounds} rounds "
-                                          f"(supplier's last ask ${out.last_ask}/kg). Walking away.",
+                                          f"(supplier's last ask PKR{out.last_ask}/kg). Walking away.",
                            "no agreement within budget", rounds=out.rounds)
     return {"sid": sid, "list_price": q["price"], "agreed": out.agreed}
 
@@ -137,7 +137,7 @@ async def confirm_node(s: S) -> S:
     """4. Confirm PO."""
     agreed = s["agreed"]
     po = await a2a("supplier", url("supplier"), {"type": "confirm", "session": s["sid"], "price": agreed},
-                   f"Deal at ${agreed}/kg. Confirming purchase order.")
+                   f"Deal at PKR{agreed}/kg. Confirming purchase order.")
     if po.get("type") != "confirmed":
         raise BuyerFailure("confirm", f"PO failed: {po.get('reason', 'no reason given')}",
                            po.get("reason") or "po not confirmed", agreed_price=agreed)
@@ -159,10 +159,10 @@ async def book_node(s: S) -> S:
                            ship.get("reason") or "booking failed", po_id=po["po_id"], qty_kg=qty, agreed_price=agreed)
     res = {
         "status": "success", "po_id": po["po_id"], "qty_kg": qty, "agreed_price": agreed, "list_price": list_price,
-        "total_usd": round(agreed * qty, 2), "savings_vs_list_usd": round((list_price - agreed) * qty, 2),
+        "total_PKR": round(agreed * qty, 2), "savings_vs_list_PKR": round((list_price - agreed) * qty, 2),
         "tracking_id": ship["tracking_id"], "eta_days": ship["eta_days"], "legs": ship["legs"], "note": ship["note"],
     }
-    await emit("result", ME, "", f"Contract signed: {qty} kg @ ${agreed}/kg. Savings vs list: ${res['savings_vs_list_usd']:,.0f}.", res)
+    await emit("result", ME, "", f"Contract signed: {qty} kg @ PKR{agreed}/kg. Savings vs list: PKR{res['savings_vs_list_PKR']:,.0f}.", res)
     return {"result": res}
 
 

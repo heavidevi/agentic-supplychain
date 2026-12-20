@@ -31,7 +31,7 @@ Python: `from shared.a2a import send, fetch_card`.
 ## Event bus (`shared.events.emit(kind, source, target, text, data)`)
 `kind` = `info | a2a | mcp | result | error`. `source/target` ∈ `buyer supplier logistics interloop_mcp nishat_mcp gateway`.
 `data.step` (optional) = `shortage | discovery`. Final `result` event `data`: `status, po_id, qty_kg, agreed_price, list_price,
-total_usd, savings_vs_list_usd, tracking_id, eta_days, legs, note`.
+total_PKR, savings_vs_list_PKR, tracking_id, eta_days, legs, note`.
 Dashboard sirf in events/fields par depend karta hai — naya field add karna theek, purana rename/delete mat karo.
 
 ## Gateway HTTP (Dev5 yeh use karta hai)

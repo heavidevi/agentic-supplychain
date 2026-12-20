@@ -14,6 +14,7 @@ APPS = {
     "nishat_mcp": "mcp_servers.nishat.main:app",
     "supplier": "services.supplier.main:app",
     "logistics": "services.logistics.main:app",
+    "market": "services.market.main:app",
     "buyer": "services.buyer.main:app",
     "gateway": "services.gateway.main:app",
 }
