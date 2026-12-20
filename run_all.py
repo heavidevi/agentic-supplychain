@@ -15,6 +15,7 @@ APPS = {
     "supplier": "services.supplier.main:app",
     "logistics": "services.logistics.main:app",
     "market": "services.market.main:app",
+    "human_seller": "services.real.human_seller:app",
     "buyer": "services.buyer.main:app",
     "gateway": "services.gateway.main:app",
 }

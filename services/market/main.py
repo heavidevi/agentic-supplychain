@@ -11,6 +11,7 @@ Seller floor prices are private inside each seller agent and are never sent in a
 All sellers/portals are SIMULATED demo data. A2A messages = same protocol as docs/CONTRACTS.md (rfq/quote/offer/counter/accept/confirm).
 """
 import asyncio
+import os
 import uuid
 from statistics import mean
 
@@ -20,6 +21,7 @@ from shared.a2a import add_a2a_routes, fetch_card, make_card, send
 from shared.config import STEP_DELAY, url
 from shared.events import emit
 from shared.mcp import call_tool
+from services.real.llm import buyer_bid, seller_counter
 
 app = FastAPI(title="saude-baazi-market")
 BROKER = "broker"
@@ -38,6 +40,11 @@ SELLERS = [
     dict(id="gujrat", name="Gujrat Mills (sim)", city="Gujrat", capacity_kg=5000, list_price=5.90, floor=4.50, lead_days=3, give=0.50, member=False,
          portal="TradeLink PK (sim)", channel="email", reply="silent"),
 ]
+if os.getenv("TELEGRAM_BOT_TOKEN"):
+    SELLERS.append(dict(id="human", name="Live Seller (human)", city=os.getenv("HUMAN_CITY", "Lahore"),
+                        capacity_kg=int(os.getenv("HUMAN_CAPACITY_KG", "3000")), list_price=0, floor=0,
+                        lead_days=int(os.getenv("HUMAN_LEAD_DAYS", "3")), give=0, member=False,
+                        portal="Telegram (live)", channel="Telegram message", reply="join", agent_url=url("human_seller")))
 BY_ID = {s["id"]: s for s in SELLERS}
 MEMBERS: set = set()
 
@@ -54,7 +61,7 @@ reset_state()
 
 
 def base(sid):
-    return f"{url('market')}/sellers/{sid}"
+    return BY_ID[sid].get("agent_url") or f"{url('market')}/sellers/{sid}"
 
 
 # ---------------------------------------------------------------- seller agents (each = its own A2A agent)
@@ -92,9 +99,11 @@ def mount_seller(s):
                 out = {"type": "accept", "session": d["session"], "price": bid, "round": rnd, "lot": lot}
                 await say_("accept", f"PKR{bid}/kg works. Please confirm the PO.", out)
                 return out
-            ses["ask"] = max(ses["min"], round(ses["ask"] - (ses["ask"] - bid) * s["give"], 2))
-            out = {"type": "counter", "session": d["session"], "price": ses["ask"], "round": rnd, "lot": lot}
-            await say_("counter", f"Best I can do: PKR{ses['ask']}/kg.", out)
+            decision = await seller_counter(bid, ses["ask"], ses["min"], s["give"], rnd)
+            ses["ask"] = decision.price
+            out = {"type": "counter", "session": d["session"], "price": ses["ask"], "round": rnd,
+                   "lot": lot, **decision.event_fields()}
+            await say_("counter", f"Best I can do: PKR{ses['ask']}/kg. {decision.reason}", out)
             return out
         if t == "confirm":
             if d["price"] < ses["min"] or ses["qty"] > s["stock"]:
@@ -111,7 +120,8 @@ def mount_seller(s):
 
 
 for _s in SELLERS:
-    mount_seller(_s)
+    if not _s.get("agent_url"):
+        mount_seller(_s)
 
 
 # ---------------------------------------------------------------- broker helpers
@@ -123,7 +133,12 @@ async def a2a(target, base_url, data, text, lot=None):
     data = {**data, "lot": lot}
     await emit("a2a", BROKER, target, text, data)
     await pause()
-    r = await send(base_url, data)
+    try:
+        r = await send(base_url, data)
+    except Exception:
+        if target != "human":
+            raise
+        r = {"type": "reject", "reason": "live seller unavailable", "lot": lot}
     await pause()
     return r
 
@@ -137,7 +152,12 @@ async def prequote(ids, need):
     """RFQ probe to rank sellers. Seller capacity is read from its Agent Card (discovery)."""
     async def one(sid):
         b = base(sid)
-        card = await fetch_card(b)
+        try:
+            card = await fetch_card(b)
+        except Exception:
+            if sid == "human":
+                return None
+            raise
         await emit("a2a", BROKER, sid, f"Discovered '{card['name']}' via Agent Card (capacity {card['capacity_kg']:,} kg).",
                    {"type": "discovery"})
         probe = min(card["capacity_kg"], need)
@@ -172,6 +192,15 @@ async def outreach(shortfall):
         await emit("market", BROKER, s["id"], f"Invite to {s['name']} via {s['channel']} ({s['portal']}).",
                    {"phase": "outreach_send", "seller": s["id"], "portal": s["portal"], "channel": s["channel"]})
         await pause(1.5)
+        if s.get("agent_url"):
+            try:
+                r = await send(s["agent_url"], {"type": "invite"}, timeout=175)
+            except Exception:
+                r = {"type": "declined"}
+            if r.get("type") != "joined":
+                await emit("market", BROKER, s["id"], "Live seller declined or unavailable.",
+                           {"phase": "outreach_reply", "seller": s["id"], "status": "no_reply"})
+                return
         if s["reply"] == "silent":
             await emit("market", BROKER, s["id"], f"No reply from {s['name']}. Follow-up sent.",
                        {"phase": "outreach_reply", "seller": s["id"], "status": "followup"})
@@ -198,17 +227,25 @@ async def negotiate_lot(lot, max_price, dest):
         await emit("market", BROKER, s["id"], f"[{lid}] {s['name']} rejected: {q.get('reason')}", {"phase": "lot_failed", "lot": lid, "reason": q.get("reason")})
         return fail(q.get("reason"))
     ses, quote0, bid, agreed = q["session"], q["price"], round(max_price * 0.76, 2), None
+    ceiling = max(bid, round(max_price * 0.99, 2))  # never disclose exact private cap in a counter
+    decision_fields = {"used_llm": False, "reason": "Rule-based opening bid."}
     for rnd in range(1, max_rounds + 1):
-        msg = f"[{lid}] Offer PKR{bid}/kg for {qty:,} kg ({'spot lot' if small else 'volume lot'})."
-        r = await a2a(s["id"], b, {"type": "offer", "session": ses, "price": bid, "round": rnd}, msg, lid)
+        msg = f"[{lid}] Offer PKR{bid}/kg for {qty:,} kg ({'spot lot' if small else 'volume lot'}). {decision_fields['reason']}"
+        r = await a2a(s["id"], b, {"type": "offer", "session": ses, "price": bid, "round": rnd,
+                                     **decision_fields}, msg, lid)
         if r["type"] == "accept":
             agreed = bid
             break
+        if r.get("type") != "counter":
+            return fail(r.get("reason", "seller did not counter"))
         ask = r["price"]
         if ask <= max_price and (ask <= bid * 1.04 or rnd == max_rounds):
             agreed = ask
             break
-        bid = round(min(max_price, bid + (ask - bid) * step), 2)
+        if rnd < max_rounds:
+            decision = await buyer_bid(qty, bid, ask, rnd, max_rounds, ceiling,
+                                       fallback_price=round(min(ceiling, bid + (ask - bid) * step), 2))
+            bid, decision_fields = decision.price, decision.event_fields()
     if agreed is None:
         await emit("market", BROKER, s["id"], f"[{lid}] No deal within budget with {s['name']}.", {"phase": "lot_failed", "lot": lid, "reason": "no deal within budget"})
         return fail("no deal within budget")
@@ -278,8 +315,8 @@ async def run_big_order(order):
     if own:
         await call_tool("nishat_mcp", "reserve_stock", {"kg": own}, caller=BROKER)
     need = total - own
-    await emit("info", BROKER, "", f"BIG ORDER {total:,} kg. Own stock covers {own:,} kg. Must source {need:,} kg from the market (max PKR{max_price}/kg).",
-               {"phase": "order", "run_id": run_id, "total_kg": total, "own_kg": own, "need_kg": need, "max_price": max_price})
+    await emit("info", BROKER, "", f"BIG ORDER {total:,} kg. Own stock covers {own:,} kg. Must source {need:,} kg from the market.",
+               {"phase": "order", "run_id": run_id, "total_kg": total, "own_kg": own, "need_kg": need})
     await pause()
 
     # 2) probe market -> plan -> outreach if short -> re-plan

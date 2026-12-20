@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from shared.a2a import send
 from shared.config import DATA_DIR, PORTS, ROOT, url
 from shared.mcp import call_tool
+from services.real.gateway import router as real_router
 
 EVENTS_FILE = DATA_DIR / "events.json"
 EVENTS_LOCK = threading.Lock()
@@ -92,6 +93,7 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(title="gateway", lifespan=lifespan)
+app.include_router(real_router)
 
 
 @app.post("/events")

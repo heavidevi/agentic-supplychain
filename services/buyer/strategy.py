@@ -67,7 +67,8 @@ class Outcome:
 SendOffer = Callable[[float, int], Awaitable[dict]]
 
 
-async def negotiate(strategy: Strategy, list_price: float, send_offer: SendOffer) -> Outcome:
+async def negotiate(strategy: Strategy, list_price: float, send_offer: SendOffer,
+                    next_bid_async: Callable[[float, float, int], Awaitable[float]] | None = None) -> Outcome:
     """Offer/counter loop. `send_offer(bid, round)` does the actual A2A call and returns the reply."""
     bid, ask, rnd = strategy.opening(), list_price, 0
     for rnd in range(1, strategy.max_rounds + 1):
@@ -82,5 +83,6 @@ async def negotiate(strategy: Strategy, list_price: float, send_offer: SendOffer
             return Outcome(ask, rnd, ask)
         if strategy.should_walk(bid, ask, prev_ask):
             break
-        bid = strategy.next_bid(bid, ask, rnd)
+        if rnd < strategy.max_rounds:
+            bid = (await next_bid_async(bid, ask, rnd)) if next_bid_async else strategy.next_bid(bid, ask, rnd)
     return Outcome(None, rnd, ask)

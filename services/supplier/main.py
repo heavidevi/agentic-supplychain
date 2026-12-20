@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from shared.a2a import add_a2a_routes, make_card
 from shared.config import url
 from shared.events import emit
-from shared.llm import say
+from services.real.llm import seller_counter
 from shared.mcp import call_tool
 
 app = FastAPI(title="supplier-agent")
@@ -52,10 +52,11 @@ async def handle(d: dict) -> dict:
             out = {"type": "accept", "session": d["session"], "price": bid, "round": rnd}
             await _say("accept", f"Your offer PKR{bid}/kg works for us. Please confirm the PO.", out)
             return out
-        s["ask"] = max(s["min"], round((s["ask"] + bid) / 2, 2))
-        msg = await say(f"Counter a buyer offer of PKR{bid}/kg with PKR{s['ask']}/kg for yarn.",
-                        f"We can come down to PKR{s['ask']}/kg, quality and delivery guaranteed.")
-        out = {"type": "counter", "session": d["session"], "price": s["ask"], "round": rnd, "message": msg}
+        decision = await seller_counter(bid, s["ask"], s["min"], 0.5, rnd)
+        s["ask"] = decision.price
+        msg = f"We can counter at PKR{s['ask']}/kg. {decision.reason}"
+        out = {"type": "counter", "session": d["session"], "price": s["ask"], "round": rnd,
+               "message": msg, **decision.event_fields()}
         await _say("counter", msg, out)
         return out
 

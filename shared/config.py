@@ -12,6 +12,7 @@ PORTS = {
     "supplier": 8002,
     "logistics": 8003,
     "market": 8004,
+    "human_seller": 8005,
     "interloop_mcp": 8101,
     "nishat_mcp": 8102,
 }

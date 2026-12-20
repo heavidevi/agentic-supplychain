@@ -93,7 +93,7 @@ main{padding:28px clamp(18px,3vw,48px);gap:20px;max-width:1700px;margin:0 auto;w
  <div class="row">
   <div class="card"><h2>Marketplace map (live A2A traffic)</h2><div class="map-wrap">
    <svg id="map" viewBox="0 0 1000 500" width="100%" preserveAspectRatio="xMidYMid meet">
-    <rect class="zone" x="760" y="28" width="220" height="430" rx="18"/><text x="780" y="52" style="fill:var(--mu)">External portals · simulated</text>
+    <rect class="zone" x="760" y="28" width="220" height="430" rx="18"/><text x="780" y="52" style="fill:var(--mu)">External portals · sim / live</text>
     <defs><marker id="arrow-buy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff"/></marker><marker id="arrow-sell" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ffbd69"/></marker><marker id="arrow-rejected" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/></marker></defs>
     <g id="mE"></g><g id="mN"></g><g id="mP"></g>
    </svg>
@@ -107,7 +107,11 @@ main{padding:28px clamp(18px,3vw,48px);gap:20px;max-width:1700px;margin:0 auto;w
   <div class="card" id="outreach"><h2>Outreach agent (external portals)</h2><div id="out"><div class="empty">Outreach starts only if the marketplace cannot cover the demand.</div></div></div>
   <div class="card"><h2>Live agent conversation</h2><div id="feed"></div></div>
  </div>
- <div class="card" id="contracts"><h2>Contracts & delivery</h2><div id="ctr" class="empty">Waiting for deals…</div></div>
+ <div class="card" id="contracts"><h2>Contracts & delivery (demo)</h2><div id="ctr" class="empty">Waiting for deals…</div>
+  <p id="live-fx" class="meta"></p>
+  <div id="real-reference" class="meta">Loading dated reference prices…</div>
+  <button type="button" onclick="loadProspects()">Find public prospects</button><div id="real-prospects" class="meta"></div>
+ </div>
  <section class="card about" id="about">
   <div><h2>About Saude Baazi</h2><p>Saude Baazi is a simulated agent-to-agent procurement experience. A broker checks available stock, discovers participating suppliers, splits demand into lots, negotiates in parallel, and books logistics. The live map and event feed make each hand-off visible.</p><div class="sim-note">Demo environment only: sellers, external portals, offers and onboarding are simulated. No real supplier or portal APIs are called.</div></div>
   <div class="about-grid"><div class="about-item"><b>01 · Discover</b><span>Agent Cards expose supplier capacity and delivery details.</span></div><div class="about-item"><b>02 · Plan</b><span>Demand is allocated across large and spot lots.</span></div><div class="about-item"><b>03 · Negotiate</b><span>Seller agents handle private pricing and confirm each PO.</span></div><div class="about-item"><b>04 · Deliver</b><span>Confirmed lots are handed to the logistics agent.</span></div></div>
@@ -161,7 +165,7 @@ function resetView(runId = null) {
   ['mE', 'mN', 'mP', 'donut', 'leg', 'lanes', 'feed', 'out', 'ctr'].forEach(id => byId(id).replaceChildren());
   byId('lanes').innerHTML = '<div class="empty">Run a big order to see lots appear.</div>';
   byId('out').innerHTML = '<div class="empty">Outreach starts only if the marketplace cannot cover demand.</div>';
-  byId('ctr').className = 'empty'; byId('ctr').textContent = 'Waiting for deals…';
+  byId('ctr').className = 'empty'; byId('ctr').textContent = 'Waiting for deals…'; byId('live-fx').textContent = '';
   ['k1', 'k3', 'k4'].forEach(id => byId(id).textContent = '—');
   byId('k1s').textContent = 'kg'; byId('k2').textContent = '0'; byId('pb').style.width = '0';
   drawBase();
@@ -208,14 +212,14 @@ function registry(sellers = []) {
     POS[seller.id] = [430 + 300 * Math.cos(angle), 250 + 175 * Math.sin(angle)];
   });
   external.forEach((seller, index) => {
-    POS[seller.id] = [850, 130 + index * 115];
+    POS[seller.id] = [850, 100 + index * (310 / Math.max(external.length - 1, 1))];
     edge(seller.id, 'broker', { color: '#66758c', marker: 'buy', dashed: true });
   });
   byId('mN').replaceChildren(); byId('mE').replaceChildren(); drawBase();
   sellers.forEach(seller => {
     state.sellers[seller.id] = seller;
     const sub = seller.member ? `${seller.city} · ${(seller.capacity_kg / 1000).toFixed(1)}t` : seller.portal || '';
-    node(seller.id, seller.name.replace(' (sim)', '').split(' ')[0], sub, colorOf(seller.id), !seller.member);
+    node(seller.id, seller.name.split(' ')[0] + (seller.id === 'human' ? ' (live)' : ' (sim)'), sub, colorOf(seller.id), !seller.member);
     if (seller.member) edge('broker', seller.id);
     else edge(seller.id, 'broker', { color: '#66758c', marker: 'buy', dashed: true });
   });
@@ -361,11 +365,51 @@ function render(event) {
     (data.lots || []).forEach(lot => { setLane(lot.lot, `✓ Complete · ${Number(lot.qty_kg).toLocaleString()}kg @ PKR ${Number(lot.price).toFixed(2)}`, 'done'); edge(lot.seller, 'broker', { color: '#40d6aa', marker: 'sell' }); });
     (data.failed || []).forEach(lot => { setLane(lot.lot, `Rejected · ${lot.reason || 'no deal'}`, 'fail'); edge(lot.seller, 'broker', { color: '#fb7185', marker: 'rejected' }); });
     byId('ctr').className = '';
-    byId('ctr').innerHTML = `<table><thead><tr><th>Lot</th><th>Seller</th><th>Qty kg</th><th>PKR/kg</th><th>Lead</th><th>PO</th><th>Tracking</th></tr></thead><tbody>${rows}</tbody></table><p style="margin:10px 0 0">Own stock <b>${Number(data.own_kg).toLocaleString()} kg</b> + market <b>${Number(data.purchased_kg).toLocaleString()} kg</b> · total <b>PKR ${Number(total).toLocaleString()}</b> · unfilled <b>${Number(data.unfilled_kg).toLocaleString()}</b> kg · all lots arrive within ~${escapeHtml(data.lead_days)}d + transit.<br><small style="color:var(--mu)">Seller cost floors stay private inside each seller agent. All sellers are simulated demo data.</small></p>`;
+    byId('ctr').innerHTML = `<table><thead><tr><th>Lot</th><th>Seller</th><th>Qty kg</th><th>PKR/kg</th><th>Lead</th><th>PO</th><th>Tracking</th></tr></thead><tbody>${rows}</tbody></table><p style="margin:10px 0 0">Own stock <b>${Number(data.own_kg).toLocaleString()} kg</b> + market <b>${Number(data.purchased_kg).toLocaleString()} kg</b> · total <b>PKR ${Number(total).toLocaleString()}</b> · unfilled <b>${Number(data.unfilled_kg).toLocaleString()}</b> kg · all lots arrive within ~${escapeHtml(data.lead_days)}d + transit.<br><small style="color:var(--mu)">Seller cost floors stay private inside each seller agent. Other sellers and carrier bookings are simulated; Telegram seller is live when enabled.</small></p>`;
+    updateFX(total, runId);
     secured();
   }
   if (event.kind === 'error') addOutreach('⚠️', event.text || 'The run encountered an error.');
 }
+async function updateFX(total, runId) {
+  const node = byId('live-fx');
+  node.textContent = '';
+  try {
+    const d = await (await fetch('/api/fx')).json();
+    if (viewRun === runId && d.usd_pkr > 0) node.textContent = `Live FX: 1 USD = PKR ${d.usd_pkr.toFixed(2)} | demo PKR total ≈ USD ${(Number(total) / d.usd_pkr).toFixed(2)}`;
+  } catch (_) {}
+}
+async function loadReferences() {
+  const node = byId('real-reference');
+  try {
+    const d = await (await fetch('/api/reference-prices')).json();
+    node.replaceChildren();
+    const heading = document.createElement('p');
+    heading.textContent = 'Published yarn reference rates (not directly comparable with simulated deal prices):';
+    node.append(heading);
+    for (const r of d.references) {
+      const p = document.createElement('p');
+      p.textContent = `${r.count_spec}: PKR ${r.price.toLocaleString()} / ${r.unit} ex-mill, tax extra; published ${r.source_date}. `;
+      const a = document.createElement('a'); a.href = r.source_url; a.textContent = 'Source'; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      p.append(a); node.append(p);
+    }
+    if (!d.references.length) node.textContent = 'No verified public reference available.';
+  } catch (_) { node.textContent = 'Reference data unavailable.'; }
+}
+async function loadProspects() {
+  const node = byId('real-prospects'); node.textContent = 'Searching public websites…';
+  try {
+    const d = await (await fetch('/api/prospects')).json();
+    node.textContent = !d.prospects.length ? `Prospect lookup: ${d.status}` : 'Public search results — verify independently; no outreach sent.';
+    for (const r of d.prospects) {
+      const p = document.createElement('p'), a = document.createElement('a');
+      a.href = r.url; a.textContent = r.title || r.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      p.append(a); node.append(p);
+    }
+  } catch (_) { node.textContent = 'Prospect search unavailable.'; }
+}
+loadReferences();
+
 async function refreshOrders() {
   try {
     const response = await fetch('/api/market/orders');

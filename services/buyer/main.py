@@ -14,8 +14,8 @@ from fastapi import FastAPI
 from shared.a2a import add_a2a_routes, fetch_card, make_card, send
 from shared.config import MAX_ROUNDS, STEP_DELAY, url
 from shared.events import emit
-from shared.llm import say
 from shared.mcp import call_tool
+from services.real.llm import buyer_bid
 
 from .strategy import Strategy, negotiate
 
@@ -116,12 +116,20 @@ async def negotiate_node(s: S) -> S:
                                f"{'Conceding faster to secure supply.' if strat.urgency >= 0.5 else 'Negotiating patiently.'}",
                {"deadline_days": deadline, "urgency": round(strat.urgency, 2)})
 
-    async def send_offer(bid: float, rnd: int) -> dict:
-        msg = await say(f"Offer PKR{bid}/kg for {qty} kg yarn, mention long-term relationship.",
-                        f"Our offer is PKR{bid}/kg for {qty} kg. We are a repeat export customer.")
-        return await a2a("supplier", sup_url, {"type": "offer", "session": sid, "price": bid, "round": rnd, "message": msg}, msg)
+    decision_fields = {"used_llm": False, "reason": "Rule-based opening bid."}
 
-    out = await negotiate(strat, q["price"], send_offer)
+    async def next_bid(bid, ask, rnd):
+        decision = await buyer_bid(qty, bid, ask, rnd, MAX_ROUNDS, strat.ceiling,
+                                   fallback_price=strat.next_bid(bid, ask, rnd))
+        decision_fields.update(decision.event_fields())
+        return decision.price
+
+    async def send_offer(bid: float, rnd: int) -> dict:
+        msg = f"Our offer is PKR{bid}/kg for {qty} kg. {decision_fields['reason']}"
+        return await a2a("supplier", sup_url, {"type": "offer", "session": sid, "price": bid, "round": rnd,
+                         "message": msg, **decision_fields}, msg)
+
+    out = await negotiate(strat, q["price"], send_offer, next_bid)
     if out.rejected is not None:
         why = out.rejected.get("reason")
         raise BuyerFailure("negotiation", f"Supplier ended negotiation in round {out.rounds}: {why or out.rejected.get('type')}",
