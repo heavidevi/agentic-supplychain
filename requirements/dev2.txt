@@ -1,2 +1,3 @@
 # Dev2 extra packages (only edit your own file)
-# langgraph  # uncomment if porting buyer to LangGraph
+langgraph
+pytest  # buyer unit tests: python -m pytest services/buyer/tests
